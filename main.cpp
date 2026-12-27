@@ -18,6 +18,7 @@
 #include <iostream>
 #include "Dashboard.h"
 #include "Loi.h"
+#include "GiaoDien.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -37,8 +38,14 @@ int main()
     // Thứ tự catch: lớp con trước, lớp cha sau.
     try
     {
+#ifndef CHE_DO_CONSOLE
+        GiaoDien::khoiDong(); // mở cửa sổ đồ họa SFML (menu dạng nút bấm chuột)
+#endif
         Dashboard dashboard;
         dashboard.chay();
+#ifndef CHE_DO_CONSOLE
+        GiaoDien::ketThuc();  // hiệu ứng mờ dần rồi đóng cửa sổ
+#endif
     }
     catch (const LoiNhap &e)
     {

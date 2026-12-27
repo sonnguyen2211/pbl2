@@ -1,5 +1,6 @@
 #include "Utils.h"
 #include "NhatKy.h"
+#include "GiaoDien.h" // giao diện đồ họa SFML (tắt bằng cờ -DCHE_DO_CONSOLE)
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -261,6 +262,10 @@ static void xoaManHinhMuot()
 
 void xoaManHinh()
 {
+#ifndef CHE_DO_CONSOLE
+    GiaoDien::xoaNoiDung();
+    return;
+#endif
 #ifdef _WIN32
     system("cls");
 #else
@@ -363,6 +368,10 @@ static int docPhim()
 
 void dungManHinh(const string &thongBao)
 {
+#ifndef CHE_DO_CONSOLE
+    GiaoDien::dungManHinh(thongBao); // nút "Tiếp tục" bấm bằng chuột
+    return;
+#endif
     while (true)
     {
         cout << "\n" << thongBao << flush;
@@ -407,6 +416,11 @@ int chonMenuMuiTen(const string &tieuDe, const vector<string> &cacLuaChon,
 {
     if (cacLuaChon.empty())
         return -1;
+
+#ifndef CHE_DO_CONSOLE
+    // Chế độ đồ họa: mỗi lựa chọn là 1 nút bấm bằng chuột
+    return GiaoDien::chonMenu(tieuDe, cacLuaChon, viTriBatDau, choPhepEsc, noiDungPhu);
+#endif
 
     int viTriHienTai = viTriBatDau;
     if (viTriHienTai < 0) viTriHienTai = 0;
@@ -534,6 +548,9 @@ int chonTrongDanhSach(const string &tieuDe, const vector<string> &cacMuc,
 // ============================================================
 string nhapDong(const string &loiNhac)
 {
+#ifndef CHE_DO_CONSOLE
+    return GiaoDien::nhapDong(loiNhac); // ô nhập chữ trên cửa sổ đồ họa
+#endif
     cout << loiNhac << flush;
     string dong;
     if (!getline(cin, dong))
