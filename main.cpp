@@ -15,14 +15,20 @@
 //                    deque (cửa sổ trượt đọc N dòng nhật ký cuối - NhatKyHeThong::docGanDay), struct ChiTietDonHang
 // ============================================================
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 #include <iostream>
 #include "Dashboard.h"
 #include "Loi.h"
 #include "GiaoDien.h"
-
-#ifdef _WIN32
-#include <windows.h>
-#endif
 
 using namespace std;
 

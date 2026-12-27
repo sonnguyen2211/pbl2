@@ -1,5 +1,17 @@
 #ifndef CHE_DO_CONSOLE
 
+// Trên Windows phải nạp <windows.h> với WIN32_LEAN_AND_MEAN TRƯỚC "using namespace std;"
+// để tránh xung đột giữa typedef byte trong <rpcndr.h> và std::byte của C++17.
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 #include "GiaoDien.h"
 #include "Utils.h"
 #include "Loi.h"
@@ -9,8 +21,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <exception>
 #include <fstream>
 #include <iostream>
 #include <streambuf>
@@ -19,11 +33,26 @@
 #include <ApplicationServices/ApplicationServices.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
-#elif defined(_WIN32)
-#ifndef NOMINMAX
-#define NOMINMAX
 #endif
-#include <windows.h>
+
+// Tương thích ngược cho MinGW GCC < 14 hoặc bản MSVCRT (ví dụ MinGW GCC 12.1.0 trên Windows)
+// khi liên kết với thư viện tĩnh SFML 3.1.0
+#if defined(__MINGW32__) && (__GNUC__ < 14)
+extern "C" void __cxa_call_terminate(void *) noexcept
+{
+    std::terminate();
+}
+#endif
+
+#if defined(__MINGW32__) && !defined(_UCRT)
+extern "C"
+{
+    FILE *__cdecl __acrt_iob_func(unsigned ix)
+    {
+        return &(__iob_func()[ix]);
+    }
+    FILE *(__cdecl *__imp___acrt_iob_func)(unsigned) = __acrt_iob_func;
+}
 #endif
 
 #if SFML_VERSION_MAJOR >= 3

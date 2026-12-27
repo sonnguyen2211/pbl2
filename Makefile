@@ -23,7 +23,7 @@ ifeq ($(OS),Windows_NT)
     RUN_CMD     := $(TARGET)
 
     ifneq ($(wildcard sfml/lib-win64/libsfml-graphics-s.a),)
-        SFML_CFLAGS := -DSFML_STATIC -Isfml/include
+        SFML_CFLAGS := -DSFML_STATIC -DWIN32_LEAN_AND_MEAN -DNOMINMAX -Isfml/include
         SFML_LIBS   := -Wl,--start-group \
                        sfml/lib-win64/libsfml-graphics-s.a \
                        sfml/lib-win64/libsfml-window-s.a \

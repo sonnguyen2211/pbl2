@@ -1,3 +1,20 @@
+#ifdef _WIN32
+    #ifndef WIN32_LEAN_AND_MEAN
+        #define WIN32_LEAN_AND_MEAN
+    #endif
+    #ifndef NOMINMAX
+        #define NOMINMAX
+    #endif
+    #include <windows.h>
+    #include <conio.h>
+    #include <direct.h>
+#else
+    #include <sys/stat.h>
+    #include <sys/types.h>
+    #include <termios.h>
+    #include <unistd.h>
+#endif
+
 #include "Utils.h"
 #include "NhatKy.h"
 #include "GiaoDien.h" // giao diện đồ họa SFML (tắt bằng cờ -DCHE_DO_CONSOLE)
@@ -5,20 +22,6 @@
 #include <cctype>
 #include <cstdlib>
 #include <ctime>
-
-#ifdef _WIN32
-    #ifndef NOMINMAX
-        #define NOMINMAX
-    #endif
-    #include <conio.h>
-    #include <direct.h>
-    #include <windows.h>
-#else
-    #include <sys/stat.h>
-    #include <sys/types.h>
-    #include <termios.h>
-    #include <unistd.h>
-#endif
 
 using namespace std;
 
