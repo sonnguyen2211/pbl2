@@ -8,32 +8,38 @@
 #   make clean    -> Xóa file biên dịch tạm
 # ============================================================
 
-CXX      := clang++
+UNAME_S  := $(shell uname -s 2>/dev/null || echo Windows)
+ifeq ($(UNAME_S),Darwin)
+    CXX := clang++
+else
+    CXX := g++
+endif
+
 CXXFLAGS := -std=c++17 -O2 -Wall -Wextra
 TARGET   := quanlycuahang
 SRCS     := $(wildcard *.cpp)
 OBJDIR   := .build
 OBJS     := $(patsubst %.cpp,$(OBJDIR)/%.o,$(SRCS))
 
-UNAME_S  := $(shell uname -s)
-
-# Ưu tiên thư viện SFML đi kèm trong thư mục ./sfml (nếu có), sau đó mới tìm trên hệ thống
-ifneq ($(wildcard sfml/include/SFML/Graphics.hpp),)
-    SFML_CFLAGS := -DSFML_STATIC -Isfml/include
-    ifeq ($(UNAME_S),Darwin)
-        SFML_LIBS := sfml/lib/libsfml-graphics-s.a sfml/lib/libsfml-window-s.a sfml/lib/libsfml-system-s.a \
-                     sfml/lib/libfreetype.a sfml/lib/libharfbuzz.a \
-                     -Wl,-ObjC -framework Foundation -framework AppKit -framework IOKit \
-                     -framework Carbon -framework OpenGL -framework CoreVideo
+# Trên macOS: ưu tiên thư viện SFML tĩnh đi kèm trong ./sfml (nếu có), sau đó tới Homebrew.
+# Trên Windows (MSYS2/MinGW) và Linux: dùng g++ và thư viện SFML cài trên hệ thống.
+ifeq ($(UNAME_S),Darwin)
+    ifneq ($(wildcard sfml/include/SFML/Graphics.hpp),)
+        SFML_CFLAGS := -DSFML_STATIC -Isfml/include
+        SFML_LIBS   := sfml/lib/libsfml-graphics-s.a sfml/lib/libsfml-window-s.a sfml/lib/libsfml-system-s.a \
+                       sfml/lib/libfreetype.a sfml/lib/libharfbuzz.a \
+                       -Wl,-ObjC -framework Foundation -framework AppKit -framework IOKit \
+                       -framework Carbon -framework OpenGL -framework CoreVideo
+    else ifneq ($(wildcard /opt/homebrew/include/SFML/Graphics.hpp),)
+        SFML_CFLAGS := -I/opt/homebrew/include
+        SFML_LIBS   := -L/opt/homebrew/lib -lsfml-graphics -lsfml-window -lsfml-system -Wl,-rpath,/opt/homebrew/lib
+    else ifneq ($(wildcard /usr/local/include/SFML/Graphics.hpp),)
+        SFML_CFLAGS := -I/usr/local/include
+        SFML_LIBS   := -L/usr/local/lib -lsfml-graphics -lsfml-window -lsfml-system -Wl,-rpath,/usr/local/lib
     else
-        SFML_LIBS := -Lsfml/lib -lsfml-graphics -lsfml-window -lsfml-system
+        SFML_CFLAGS :=
+        SFML_LIBS   := -lsfml-graphics -lsfml-window -lsfml-system
     endif
-else ifneq ($(wildcard /opt/homebrew/include/SFML/Graphics.hpp),)
-    SFML_CFLAGS := -I/opt/homebrew/include
-    SFML_LIBS   := -L/opt/homebrew/lib -lsfml-graphics -lsfml-window -lsfml-system -Wl,-rpath,/opt/homebrew/lib
-else ifneq ($(wildcard /usr/local/include/SFML/Graphics.hpp),)
-    SFML_CFLAGS := -I/usr/local/include
-    SFML_LIBS   := -L/usr/local/lib -lsfml-graphics -lsfml-window -lsfml-system -Wl,-rpath,/usr/local/lib
 else
     SFML_CFLAGS :=
     SFML_LIBS   := -lsfml-graphics -lsfml-window -lsfml-system
