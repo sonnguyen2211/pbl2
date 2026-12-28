@@ -1,15 +1,10 @@
-#ifndef CHE_DO_CONSOLE
-
-// Trên Windows phải nạp <windows.h> với WIN32_LEAN_AND_MEAN TRƯỚC "using namespace std;"
-// để tránh xung đột giữa typedef byte trong <rpcndr.h> và std::byte của C++17.
 #ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
+#define byte win_byte_override
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#undef byte
 #endif
 
 #include "GiaoDien.h"
@@ -19,12 +14,11 @@
 #include <SFML/Graphics.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
 #include <ctime>
-#include <exception>
 #include <fstream>
 #include <iostream>
 #include <streambuf>
@@ -33,26 +27,6 @@
 #include <ApplicationServices/ApplicationServices.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
-#endif
-
-// Tương thích ngược cho MinGW GCC < 14 hoặc bản MSVCRT (ví dụ MinGW GCC 12.1.0 trên Windows)
-// khi liên kết với thư viện tĩnh SFML 3.1.0
-#if defined(__MINGW32__) && (__GNUC__ < 14)
-extern "C" void __cxa_call_terminate(void *) noexcept
-{
-    std::terminate();
-}
-#endif
-
-#if defined(__MINGW32__) && !defined(_UCRT)
-extern "C"
-{
-    FILE *__cdecl __acrt_iob_func(unsigned ix)
-    {
-        return &(__iob_func()[ix]);
-    }
-    FILE *(__cdecl *__imp___acrt_iob_func)(unsigned) = __acrt_iob_func;
-}
 #endif
 
 #if SFML_VERSION_MAJOR >= 3
@@ -67,19 +41,32 @@ using namespace std;
 namespace
 {
 // ============================================================
-// 0. HẰNG SỐ BỐ CỤC
+// 0. HẰNG SỐ BỐ CỤC & BẢNG MÀU "OBSIDIAN BISTRO"
 // ============================================================
-const unsigned RONG = 1200;     // chiều rộng cửa sổ
-const unsigned CAO = 800;       // chiều cao cửa sổ
-const float CAO_THANH_TREN = 56; // thanh tiêu đề ứng dụng
-const float Y_NOI_DUNG = 122;    // khung nội dung bắt đầu từ đây
-const unsigned CO_CHU_NOI_DUNG = 15;
-const unsigned CO_CHU_NUT = 18;
+const unsigned RONG = 1200;
+const unsigned CAO = 760;
+const float CAO_NAV = 62.0f;
+const float Y_NOI_DUNG = 126.0f;
+const unsigned CO_CHU_NOI_DUNG = 14;
+const unsigned CO_CHU_NUT = 16;
 const float PI = 3.14159265f;
+
+// Bảng màu chủ đạo (nhà hàng hiện đại: nền tối sâu + nhấn vàng hổ phách ấm + kính mờ)
+const sf::Color MAU_ACCENT(245, 166, 35);      // Vàng hổ phách
+const sf::Color MAU_ACCENT_2(255, 107, 107);   // San hô ấm
+const sf::Color MAU_SUCCESS(52, 211, 153);     // Xanh ngọc
+const sf::Color MAU_INFO(96, 165, 250);        // Xanh dương dịu
+const sf::Color MAU_WARNING(251, 191, 36);     // Vàng cảnh báo
+const sf::Color MAU_DANGER(248, 113, 113);     // Đỏ san hô
+const sf::Color MAU_PURPLE(167, 139, 250);     // Tím lavender
+const sf::Color MAU_TEXT(241, 245, 249);       // Trắng dịu
+const sf::Color MAU_MUTED(148, 163, 184);      // Xám xanh phụ
+const sf::Color MAU_CARD(22, 27, 42, 224);     // Nền thẻ kính mờ
+const sf::Color MAU_CARD_ALT(28, 35, 54, 232); // Nền thẻ phụ / hover
+const sf::Color MAU_BORDER(255, 255, 255, 24); // Viền mảnh
 
 // ============================================================
 // 1. LỚP TƯƠNG THÍCH SFML 2.x / SFML 3.x
-// (hai phiên bản khác nhau ở cách tạo Text, đọc sự kiện, mở font...)
 // ============================================================
 #if SFML_3
 typedef char32_t KyTu32;
@@ -88,6 +75,39 @@ typedef sf::Uint32 KyTu32;
 #endif
 
 sf::Vector2f V(float x, float y) { return sf::Vector2f(x, y); }
+
+sf::FloatRect rectF(float x, float y, float w, float h)
+{
+#if SFML_3
+    return sf::FloatRect({x, y}, {w, h});
+#else
+    return sf::FloatRect(x, y, w, h);
+#endif
+}
+
+sf::Vertex taoDinh(float x, float y, sf::Color mau)
+{
+#if SFML_3
+    return sf::Vertex{V(x, y), mau};
+#else
+    return sf::Vertex(V(x, y), mau);
+#endif
+}
+
+template <typename Shape>
+void datXoay(Shape &s, float doGoc)
+{
+#if SFML_3
+    s.setRotation(sf::degrees(doGoc));
+#else
+    s.setRotation(doGoc);
+#endif
+}
+
+sf::String sfU8(const string &s)
+{
+    return sf::String::fromUtf8(s.begin(), s.end());
+}
 
 bool moFont(sf::Font &font, const string &duongDan)
 {
@@ -143,7 +163,7 @@ bool laySuKien(sf::RenderWindow &cuaSo, SuKien &sk)
     sk = SuKien();
     auto doiToaDo = [&](int px, int py)
     {
-        sf::Vector2f p = cuaSo.mapPixelToCoords(sf::Vector2i(px, py));
+        sf::Vector2f p = cuaSo.mapPixelToCoords(sf::Vector2i(px, py), cuaSo.getDefaultView());
         sk.x = p.x;
         sk.y = p.y;
     };
@@ -236,7 +256,7 @@ bool laySuKien(sf::RenderWindow &cuaSo, SuKien &sk)
 }
 
 // ============================================================
-// 2. TIỆN ÍCH MÀU SẮC, CHUYỂN ĐỘNG, UTF-8
+// 2. TIỆN ÍCH MÀU SẮC, CHUYỂN ĐỘNG, CHUỖI UTF-8
 // ============================================================
 float ngauNhien(float a, float b) { return a + (b - a) * (float)rand() / (float)RAND_MAX; }
 float kep(float x, float a, float b) { return x < a ? a : (x > b ? b : x); }
@@ -249,7 +269,7 @@ sf::Color tronMau(sf::Color a, sf::Color b, float t)
                      (uint8_t)(a.b + (b.b - a.b) * t), (uint8_t)(a.a + (b.a - a.a) * t));
 }
 
-sf::Color doTrong(sf::Color c, float heSo) // nhân độ trong suốt
+sf::Color doTrong(sf::Color c, float heSo)
 {
     c.a = (uint8_t)kep(c.a * heSo, 0, 255);
     return c;
@@ -292,9 +312,150 @@ void xoaKyTuCuoiUTF8(string &s)
 
 bool coChua(const string &s, const char *tu) { return s.find(tu) != string::npos; }
 
+bool laDuongKe(const string &s)
+{
+    vector<uint32_t> ma = giaiMaUTF8(catKhoangTrang(s));
+    if (ma.size() < 4) return false;
+    int dem = 0;
+    for (uint32_t c : ma)
+    {
+        if ((c >= 0x2500 && c <= 0x257F) || c == '=' || c == '-' || c == '_')
+            dem++;
+        else if (c != ' ')
+            return false;
+    }
+    return dem >= 4;
+}
+
+// Bỏ emoji, ký tự kẻ khung box-drawing và mã ANSI -> chuỗi UTF-8 sạch để phân tích / hiển thị
+string lamSachUTF8(const string &utf8, bool boKhung = true)
+{
+    vector<uint32_t> ma = giaiMaUTF8(utf8);
+    string kq;
+    bool truocLaCach = true;
+    for (size_t i = 0; i < ma.size(); i++)
+    {
+        uint32_t c = ma[i];
+        if (c == 27)
+        {
+            i++;
+            if (i < ma.size() && ma[i] == '[')
+                while (i + 1 < ma.size() && !((ma[i + 1] >= 'A' && ma[i + 1] <= 'Z') || (ma[i + 1] >= 'a' && ma[i + 1] <= 'z')))
+                    i++;
+            i++;
+            continue;
+        }
+        if (c == '\r' || c == 0xFE0F || c == 0xFE0E || c == 0x200D)
+            continue;
+        if (c == '\t') c = ' ';
+        // Bỏ emoji & biểu tượng không có trong font thường
+        if (c >= 0x1F000) continue;
+        if ((c >= 0x2600 && c <= 0x27BF) || (c >= 0x2B00 && c <= 0x2BFF) || (c >= 0x2300 && c <= 0x23FF))
+            continue;
+        if (boKhung && c >= 0x2500 && c <= 0x257F)
+            continue;
+        if (c < 32) continue;
+        if (c == ' ')
+        {
+            if (truocLaCach) continue;
+            truocLaCach = true;
+            kq += ' ';
+        }
+        else
+        {
+            truocLaCach = false;
+            themUTF8(kq, c);
+        }
+    }
+    return catKhoangTrang(kq);
+}
+
+vector<string> tachDong(const string &s)
+{
+    vector<string> kq;
+    size_t dau = 0;
+    while (dau <= s.size())
+    {
+        size_t cuoi = s.find('\n', dau);
+        if (cuoi == string::npos) cuoi = s.size();
+        string d = s.substr(dau, cuoi - dau);
+        if (!d.empty() && d.back() == '\r') d.pop_back();
+        kq.push_back(d);
+        if (cuoi == s.size()) break;
+        dau = cuoi + 1;
+    }
+    return kq;
+}
+
+bool laMaCode(const string &s)
+{
+    if (s.size() < 2 || s.size() > 16) return false;
+    bool coChu = false;
+    for (char c : s)
+    {
+        if (isupper((unsigned char)c)) coChu = true;
+        else if (!isdigit((unsigned char)c) && c != '-') return false;
+    }
+    return coChu;
+}
+
+bool laChuoiTien(const string &s)
+{
+    return coChua(s, "VND") || coChua(s, " VND");
+}
+
+double chuyenSoThuc(const string &s)
+{
+    string digits;
+    for (char c : s)
+        if (isdigit((unsigned char)c)) digits += c;
+    if (digits.empty()) return 0;
+    return atof(digits.c_str());
+}
+
+string layChuCaiDau(const string &hoTen)
+{
+    vector<string> tu = tachChuoi(lamSachUTF8(hoTen), ' ');
+    vector<string> loc;
+    for (const string &t : tu)
+        if (!t.empty()) loc.push_back(t);
+    if (loc.empty()) return "?";
+    string kq;
+    auto dauKyTu = [](const string &w) -> string {
+        vector<uint32_t> m = giaiMaUTF8(w);
+        if (m.empty()) return "";
+        string r;
+        themUTF8(r, m[0]);
+        return r;
+    };
+    if (loc.size() == 1) return dauKyTu(loc[0]);
+    return dauKyTu(loc.front()) + dauKyTu(loc.back());
+}
+
+// Bỏ tiền tố "<số>. " ở đầu mục
+string boSoThuTu(const string &s, string &soOut)
+{
+    soOut.clear();
+    string t = catKhoangTrang(s);
+    size_t cham = t.find('.');
+    if (cham != string::npos && cham > 0 && cham <= 3)
+    {
+        string so = t.substr(0, cham);
+        bool toanSo = true;
+        for (char c : so)
+            if (!isdigit((unsigned char)c)) toanSo = false;
+        if (toanSo)
+        {
+            soOut = so;
+            return catKhoangTrang(t.substr(cham + 1));
+        }
+    }
+    return t;
+}
+
 // ============================================================
 // 2B. ÁNH XẠ PHÍM VẬT LÝ -> KÝ TỰ & BỘ GÕ TIẾNG VIỆT TELEX TÍCH HỢP
-// (Khắc phục triệt để lỗi SFML trên macOS bị bộ gõ hệ thống nuốt phím chữ a-z)
+// (Giữ nguyên logic đã hoạt động ổn định trên Windows & macOS Sonoma+)
 // ============================================================
 bool dangBatCapsLock()
 {
@@ -355,35 +516,34 @@ uint32_t phimSangKyTu(const SuKien &sk)
     }
 }
 
-// Bảng 12 nguyên âm tiếng Việt x 6 thanh (ngang, sắc, huyền, hỏi, ngã, nặng)
 static const uint32_t BANG_NGUYEN_AM_THUONG[12][6] = {
-    {U'a',  U'á', U'à', U'ả', U'ã', U'ạ'}, // 0: a
-    {U'ă',  U'ắ', U'ằ', U'ẳ', U'ẵ', U'ặ'}, // 1: ă
-    {U'â',  U'ấ', U'ầ', U'ẩ', U'ẫ', U'ậ'}, // 2: â
-    {U'e',  U'é', U'è', U'ẻ', U'ẽ', U'ẹ'}, // 3: e
-    {U'ê',  U'ế', U'ề', U'ể', U'ễ', U'ệ'}, // 4: ê
-    {U'i',  U'í', U'ì', U'ỉ', U'ĩ', U'ị'}, // 5: i
-    {U'o',  U'ó', U'ò', U'ỏ', U'õ', U'ọ'}, // 6: o
-    {U'ô',  U'ố', U'ồ', U'ổ', U'ỗ', U'ộ'}, // 7: ô
-    {U'ơ',  U'ớ', U'ờ', U'ở', U'ỡ', U'ợ'}, // 8: ơ
-    {U'u',  U'ú', U'ù', U'ủ', U'ũ', U'ụ'}, // 9: u
-    {U'ư',  U'ứ', U'ừ', U'ử', U'ữ', U'ự'}, // 10: ư
-    {U'y',  U'ý', U'ỳ', U'ỷ', U'ỹ', U'ỵ'}  // 11: y
+    {U'a', U'á', U'à', U'ả', U'ã', U'ạ'},
+    {U'ă', U'ắ', U'ằ', U'ẳ', U'ẵ', U'ặ'},
+    {U'â', U'ấ', U'ầ', U'ẩ', U'ẫ', U'ậ'},
+    {U'e', U'é', U'è', U'ẻ', U'ẽ', U'ẹ'},
+    {U'ê', U'ế', U'ề', U'ể', U'ễ', U'ệ'},
+    {U'i', U'í', U'ì', U'ỉ', U'ĩ', U'ị'},
+    {U'o', U'ó', U'ò', U'ỏ', U'õ', U'ọ'},
+    {U'ô', U'ố', U'ồ', U'ổ', U'ỗ', U'ộ'},
+    {U'ơ', U'ớ', U'ờ', U'ở', U'ỡ', U'ợ'},
+    {U'u', U'ú', U'ù', U'ủ', U'ũ', U'ụ'},
+    {U'ư', U'ứ', U'ừ', U'ử', U'ữ', U'ự'},
+    {U'y', U'ý', U'ỳ', U'ỷ', U'ỹ', U'ỵ'}
 };
 
 static const uint32_t BANG_NGUYEN_AM_HOA[12][6] = {
-    {U'A',  U'Á', U'À', U'Ả', U'Ã', U'Ạ'},
-    {U'Ă',  U'Ắ', U'Ằ', U'Ẳ', U'Ẵ', U'Ặ'},
-    {U'Â',  U'Ấ', U'Ầ', U'Ẩ', U'Ẫ', U'Ậ'},
-    {U'E',  U'É', U'È', U'Ẻ', U'Ẽ', U'Ẹ'},
-    {U'Ê',  U'Ế', U'Ề', U'Ể', U'Ễ', U'Ệ'},
-    {U'I',  U'Í', U'Ì', U'Ỉ', U'Ĩ', U'Ị'},
-    {U'O',  U'Ó', U'Ò', U'Ỏ', U'Õ', U'Ọ'},
-    {U'Ô',  U'Ố', U'Ồ', U'Ổ', U'Ỗ', U'Ộ'},
-    {U'Ơ',  U'Ớ', U'Ờ', U'Ở', U'Ỡ', U'Ợ'},
-    {U'U',  U'Ú', U'Ù', U'Ủ', U'Ũ', U'Ụ'},
-    {U'Ư',  U'Ứ', U'Ừ', U'Ử', U'Ữ', U'Ự'},
-    {U'Y',  U'Ý', U'Ỳ', U'Ỷ', U'Ỹ', U'Ỵ'}
+    {U'A', U'Á', U'À', U'Ả', U'Ã', U'Ạ'},
+    {U'Ă', U'Ắ', U'Ằ', U'Ẳ', U'Ẵ', U'Ặ'},
+    {U'Â', U'Ấ', U'Ầ', U'Ẩ', U'Ẫ', U'Ậ'},
+    {U'E', U'É', U'È', U'Ẻ', U'Ẽ', U'Ẹ'},
+    {U'Ê', U'Ế', U'Ề', U'Ể', U'Ễ', U'Ệ'},
+    {U'I', U'Í', U'Ì', U'Ỉ', U'Ĩ', U'Ị'},
+    {U'O', U'Ó', U'Ò', U'Ỏ', U'Õ', U'Ọ'},
+    {U'Ô', U'Ố', U'Ồ', U'Ổ', U'Ỗ', U'Ộ'},
+    {U'Ơ', U'Ớ', U'Ờ', U'Ở', U'Ỡ', U'Ợ'},
+    {U'U', U'Ú', U'Ù', U'Ủ', U'Ũ', U'Ụ'},
+    {U'Ư', U'Ứ', U'Ừ', U'Ử', U'Ữ', U'Ự'},
+    {U'Y', U'Ý', U'Ỳ', U'Ỷ', U'Ỹ', U'Ỵ'}
 };
 
 bool timNguyenAm(uint32_t ma, int &nhom, int &dau, bool &hoa)
@@ -438,26 +598,13 @@ void chenKyTuNhap(string &nhap, uint32_t c, bool batTelex)
 
     char cl = (char)tolower((int)c);
 
-    // 1. dd -> đ (gõ thêm d lần 3 -> hoàn tác về dd)
     if (cl == 'd')
     {
         uint32_t cuoi = ds.back();
-        if (cuoi == 'd' || cuoi == 'D')
-        {
-            ds.back() = (cuoi == 'D') ? U'Đ' : U'đ';
-            ghiLai();
-            return;
-        }
-        if (cuoi == U'đ' || cuoi == U'Đ')
-        {
-            ds.back() = (cuoi == U'Đ') ? 'D' : 'd';
-            ds.push_back(c);
-            ghiLai();
-            return;
-        }
+        if (cuoi == 'd' || cuoi == 'D') { ds.back() = (cuoi == 'D') ? U'Đ' : U'đ'; ghiLai(); return; }
+        if (cuoi == U'đ' || cuoi == U'Đ') { ds.back() = (cuoi == U'Đ') ? 'D' : 'd'; ds.push_back(c); ghiLai(); return; }
     }
 
-    // 2. aa -> â, ee -> ê, oo -> ô (gõ lần 3 liền kề -> hoàn tác)
     if (cl == 'a' || cl == 'e' || cl == 'o')
     {
         int goc = (cl == 'a') ? 0 : (cl == 'e' ? 3 : 6);
@@ -465,23 +612,11 @@ void chenKyTuNhap(string &nhap, uint32_t c, bool batTelex)
         int n, d; bool h;
         if (timNguyenAm(ds.back(), n, d, h))
         {
-            if (n == goc)
-            {
-                ds.back() = taoNguyenAm(dich, d, h);
-                ghiLai();
-                return;
-            }
-            if (n == dich)
-            {
-                ds.back() = taoNguyenAm(goc, d, h);
-                ds.push_back(c);
-                ghiLai();
-                return;
-            }
+            if (n == goc)  { ds.back() = taoNguyenAm(dich, d, h); ghiLai(); return; }
+            if (n == dich) { ds.back() = taoNguyenAm(goc, d, h); ds.push_back(c); ghiLai(); return; }
         }
     }
 
-    // 3. w -> ă, ơ, ư (hỗ trợ cả uo + w -> ươ, Sown / Sonw -> Sơn; gõ ww -> hoàn tác)
     if (cl == 'w')
     {
         int n, d; bool h;
@@ -499,12 +634,10 @@ void chenKyTuNhap(string &nhap, uint32_t c, bool batTelex)
             ghiLai();
             return;
         }
-        // Tìm nguyên âm cuối trong từ hiện tại để đặt dấu móc/trăng
         for (int i = (int)ds.size() - 1; i >= (int)dauTu; i--)
         {
-            if (!timNguyenAm(ds[i], n, d, h))
-                continue;
-            if (n == 6 && i > (int)dauTu) // uo / ưo -> ươ
+            if (!timNguyenAm(ds[i], n, d, h)) continue;
+            if (n == 6 && i > (int)dauTu)
             {
                 int nTruoc, dTruoc; bool hTruoc;
                 if (timNguyenAm(ds[i - 1], nTruoc, dTruoc, hTruoc) && (nTruoc == 9 || nTruoc == 10))
@@ -526,7 +659,6 @@ void chenKyTuNhap(string &nhap, uint32_t c, bool batTelex)
         }
     }
 
-    // 4. Dấu thanh: s (sắc=1), f (huyền=2), r (hỏi=3), x (ngã=4), j (nặng=5), z (xóa dấu=0)
     int dauMoi = -1;
     if (cl == 's') dauMoi = 1;
     else if (cl == 'f') dauMoi = 2;
@@ -541,9 +673,7 @@ void chenKyTuNhap(string &nhap, uint32_t c, bool batTelex)
         for (size_t i = dauTu; i < ds.size(); i++)
         {
             int n, d; bool h;
-            if (!timNguyenAm(ds[i], n, d, h))
-                continue;
-            // Bỏ 'u' trong "qu" + nguyên âm và 'i' trong "gi" + nguyên âm
+            if (!timNguyenAm(ds[i], n, d, h)) continue;
             if (n == 9 && i > dauTu && (ds[i - 1] == 'q' || ds[i - 1] == 'Q') && i + 1 < ds.size())
             {
                 int n2, d2; bool h2;
@@ -562,23 +692,16 @@ void chenKyTuNhap(string &nhap, uint32_t c, bool batTelex)
             int dauHienTai = 0;
             for (size_t idx : viTriNA)
             {
-                int n, d; bool h;
+                int n = 0, d = 0; bool h = false;
                 timNguyenAm(ds[idx], n, d, h);
                 if (d != 0) dauHienTai = d;
             }
-
-            if (dauMoi == 0 && dauHienTai == 0)
-            {
-                themUTF8(nhap, c);
-                return;
-            }
-
-            // Gõ lặp cùng phím dấu (ví dụ "as" + "s" -> "ass") để hoàn tác khi gõ tiếng Anh
+            if (dauMoi == 0 && dauHienTai == 0) { themUTF8(nhap, c); return; }
             if (dauMoi > 0 && dauHienTai == dauMoi)
             {
                 for (size_t idx : viTriNA)
                 {
-                    int n, d; bool h;
+                    int n = 0, d = 0; bool h = false;
                     timNguyenAm(ds[idx], n, d, h);
                     ds[idx] = taoNguyenAm(n, 0, h);
                 }
@@ -586,27 +709,24 @@ void chenKyTuNhap(string &nhap, uint32_t c, bool batTelex)
                 ghiLai();
                 return;
             }
-
             for (size_t idx : viTriNA)
             {
-                int n, d; bool h;
+                int n = 0, d = 0; bool h = false;
                 timNguyenAm(ds[idx], n, d, h);
                 ds[idx] = taoNguyenAm(n, 0, h);
             }
-
             if (dauMoi > 0)
             {
                 size_t chon = viTriNA[0];
                 int coMu = -1;
                 for (size_t k = 0; k < viTriNA.size(); k++)
                 {
-                    int n, d; bool h;
+                    int n = 0, d = 0; bool h = false;
                     timNguyenAm(ds[viTriNA[k]], n, d, h);
                     if (n == 1 || n == 2 || n == 4 || n == 7 || n == 8 || n == 10)
-                        coMu = (int)k; // nếu là "ươ" thì ưu tiên "ơ" đứng sau
+                        coMu = (int)k;
                 }
-                if (coMu >= 0)
-                    chon = viTriNA[(size_t)coMu];
+                if (coMu >= 0) chon = viTriNA[(size_t)coMu];
                 else if (viTriNA.size() == 2)
                 {
                     bool coPhuAmCuoi = (viTriNA.back() + 1 < ds.size());
@@ -615,7 +735,7 @@ void chenKyTuNhap(string &nhap, uint32_t c, bool batTelex)
                 else if (viTriNA.size() >= 3)
                     chon = viTriNA[1];
 
-                int n, d; bool h;
+                int n = 0, d = 0; bool h = false;
                 timNguyenAm(ds[chon], n, d, h);
                 ds[chon] = taoNguyenAm(n, dauMoi, h);
             }
@@ -643,107 +763,242 @@ bool macDinhBatTelex(const string &loiNhac)
     return true;
 }
 
-// Font thường không có emoji -> đổi emoji sang ký tự gần giống (hoặc bỏ đi)
-uint32_t kyTuThayThe(uint32_t ma)
-{
-    switch (ma)
-    {
-    case 0x2705: return 0x2713; // ✅ -> ✓
-    case 0x2714: return 0x2713;
-    case 0x274C: return 0x2717; // ❌ -> ✗
-    case 0x26A0: return '!';    // ⚠
-    case 0x2794: case 0x27A1: case 0x27A4: return 0x2192; // ➔ -> →
-    case 0x2B05: return 0x2190; // ⬅ -> ←
-    case 0x25BA: return 0x25B6;
-    default: return 0x2022;     // còn lại -> •
-    }
-}
-
 // ============================================================
-// 3. BỘ ĐỆM "MÀN HÌNH": cout ghi vào đây thay vì ra terminal
+// 3. BỘ ĐỆM MÀN HÌNH (bắt cout) & KIỂU DỮ LIỆU ĐỒ HỌA
 // ============================================================
 class BoDemManHinh : public std::streambuf
 {
 public:
     string noiDung;
-    unsigned long phienBan = 0; // tăng mỗi lần nội dung đổi -> biết lúc nào cần dựng lại
+    unsigned long phienBan = 0;
 
 protected:
     int overflow(int c) override
     {
-        if (c != EOF)
-        {
-            noiDung += (char)c;
-            phienBan++;
-        }
+        if (c != EOF) { noiDung += (char)c; phienBan++; }
         return c;
     }
     std::streamsize xsputn(const char *s, std::streamsize n) override
     {
         noiDung.append(s, (size_t)n);
         phienBan++;
-        if (noiDung.size() > 300000) // giữ bộ nhớ gọn
+        if (noiDung.size() > 300000)
             noiDung.erase(0, noiDung.size() - 200000);
         return n;
     }
 };
 
-// ============================================================
-// 4. HIỆU ỨNG: bong bóng nền, hạt bắn khi click, vòng sóng lan
-// ============================================================
-struct BongBong { float x, y, r, vy, pha, alpha; sf::Color mau; };
 struct HatNo { float x, y, vx, vy, song, tuoiTho, r; sf::Color mau; };
 struct VongSong { float x, y, t; sf::Color mau; };
+struct QuangNen { float x, y, r, vx, vy, pha; sf::Color mau; };
 
-struct DongHienThi { sf::String chu; sf::Color mau; };
+// Các icon vector vẽ bằng hình học SFML (không phụ thuộc emoji của font)
+enum LoaiIcon
+{
+    IC_MAC_DINH,
+    IC_DON_HANG,
+    IC_THUC_DON,
+    IC_KHAI_VI,
+    IC_MON_CHINH,
+    IC_DO_UONG,
+    IC_TRANG_MIENG,
+    IC_GIO_HANG,
+    IC_KHACH_HANG,
+    IC_NHAN_VIEN,
+    IC_TAI_CHINH,
+    IC_THONG_KE,
+    IC_NHAT_KY,
+    IC_THEM,
+    IC_SUA,
+    IC_XOA,
+    IC_TIM_KIEM,
+    IC_KHOA,
+    IC_CHIA_KHOA,
+    IC_DANG_XUAT,
+    IC_QUAY_LAI,
+    IC_TRANG_SAU,
+    IC_TRANG_TRUOC,
+    IC_XAC_NHAN,
+    IC_TU_CHOI,
+    IC_CANH_BAO,
+    IC_THONG_TIN,
+    IC_LUU,
+    IC_HOP,
+    IC_CHUONG
+};
 
-enum LoaiNut { NUT_THUONG, NUT_NGUY_HIEM, NUT_DONG_Y, NUT_CHUYEN_TRANG };
+enum LoaiNut { NUT_THUONG, NUT_PRIMARY, NUT_NGUY_HIEM, NUT_DONG_Y, NUT_CHUYEN_TRANG };
 
 struct Nut
 {
     float x = 0, y = 0, w = 0, h = 0;
     string nhanGoc;
-    sf::String nhan; // chữ hiển thị (đã bỏ số thứ tự + emoji)
-    sf::String so;   // số thứ tự hiện trong huy hiệu tròn ("" nếu không có)
+    string tieuDeSach;
+    string badge;       // ví dụ "2 đơn chờ" tách ra làm pill nổi bật
+    string so;          // số thứ tự "1", "2", "0"...
+    vector<string> cot; // nếu nhanGoc có dấu '|' -> hiển thị dạng hàng bảng dữ liệu
+    bool laHangBang = false;
+    bool laCard = false; // hiển thị dạng thẻ dashboard lớn (menu không có nội dung phụ)
     LoaiNut loai = NUT_THUONG;
-    float hover = 0; // 0..1 hoạt ảnh di chuột
-    float nhan_ = 0; // 0..1 hoạt ảnh nhấn
-    float loe = 0;   // 1 -> 0 lóe sáng khi được chọn
+    LoaiIcon icon = IC_MAC_DINH;
+    float hover = 0;
+    float nhan_ = 0;
+    float loe = 0;
     bool chua(float px, float py) const { return px >= x && px <= x + w && py >= y && py <= y + h; }
 };
 
 // ============================================================
-// 5. TRẠNG THÁI TOÀN CỤC CỦA GIAO DIỆN
+// 4. MÔ HÌNH DỮ LIỆU ĐÃ PHÂN TÍCH TỪ NỘI DUNG COUT / noiDungPhu
+// ============================================================
+enum KieuNoiDung
+{
+    ND_RONG,
+    ND_HERO_CHAO,
+    ND_THUC_DON,      // Lưới thẻ món ăn
+    ND_CHECKOUT,      // 2 cột: thông tin giao hàng + hóa đơn
+    ND_HO_SO_LIST,    // Lưới thẻ nhân viên
+    ND_THONG_KE,      // KPI cards + biểu đồ thanh ngang
+    ND_NHAT_KY,       // Dòng thời gian audit log
+    ND_CHI_TIET,      // Thẻ chi tiết (đơn hàng, món, KH, NV, GD, giỏ hàng)
+    ND_THONG_BAO,     // Hộp thông báo ngắn (thành công / lỗi / cảnh báo)
+    ND_VAN_BAN        // Văn bản fallback được tô màu đẹp
+};
+
+struct TheMon
+{
+    string stt;
+    string ma;
+    string ten;
+    string nhom;
+    string gia;
+    string conLaiText;
+    int soLuong = 0;
+    string trangThai;
+};
+
+struct DongHoaDon
+{
+    string stt;
+    string ten;
+    string chiTiet; // "2 x 50.000"
+    string thanhTien;
+};
+
+struct CapThongTin
+{
+    string nhan;
+    string giaTri;
+};
+
+struct TheHoSo
+{
+    string ma;
+    vector<CapThongTin> truong;
+};
+
+struct MucKPI
+{
+    string nhan;
+    string giaTri;
+    sf::Color mau;
+    LoaiIcon icon;
+};
+
+struct MucBieuDo
+{
+    string ten;
+    string giaTriHien;
+    double giaTriSo = 0;
+    sf::Color mau;
+};
+
+struct DongLog
+{
+    string thoiGian;
+    string loai;
+    string noiDung;
+};
+
+struct DongVanBan
+{
+    sf::String chu;
+    sf::Color mau;
+    bool dam = false;
+    bool duongKe = false;
+};
+
+struct NoiDungDaPhanTich
+{
+    KieuNoiDung kieu = ND_RONG;
+    string tieuDe;
+    string phuDe;
+    vector<string> chips; // Các pill tóm tắt trên thanh tiêu đề nội dung
+
+    // ND_THUC_DON
+    vector<TheMon> dsMon;
+
+    // ND_CHI_TIET / ND_CHECKOUT
+    string nhanChinh;      // ví dụ "Đặt online" hoặc "Tại quầy"
+    string tieuDeChiTiet;
+    string tieuDeBangMon;
+    vector<CapThongTin> truong;
+    vector<DongHoaDon> dsDongMon;
+    string tongTien;
+    vector<string> lichSuDon; // dùng cho chi tiết khách hàng
+
+    // ND_HO_SO_LIST
+    vector<TheHoSo> dsHoSo;
+
+    // ND_THONG_KE
+    vector<MucKPI> kpis;
+    string tieuDeBieuDo;
+    vector<MucBieuDo> bieuDo;
+    string tieuDeCanhBao;
+    vector<string> dsCanhBao;
+
+    // ND_NHAT_KY
+    vector<DongLog> logs;
+
+    // ND_THONG_BAO
+    int mucDoTB = 0; // 0: info, 1: success, 2: warning, 3: error
+    vector<string> dongTB;
+
+    // ND_VAN_BAN
+    vector<DongVanBan> dongVB;
+};
+
+// ============================================================
+// 5. TRẠNG THÁI TOÀN CỤC
 // ============================================================
 struct TrangThai
 {
     sf::RenderWindow *cuaSo = nullptr;
-    sf::Font fontChu; // font đơn cách cho nội dung (bảng biểu thẳng cột)
-    sf::Font fontNut; // font cho nút và tiêu đề
+    sf::Font fontChu;
+    sf::Font fontNut;
     bool coFontNut = false;
 
     BoDemManHinh boDem;
     std::streambuf *coutCu = nullptr;
 
-    sf::Clock dongHo;      // thời gian từ lúc mở chương trình
-    sf::Clock dongHoKhung; // dt giữa 2 khung hình
+    sf::Clock dongHo;
+    sf::Clock dongHoKhung;
     float t = 0, dt = 0;
-    float tMo = 0;         // thời gian từ lúc mở màn hình hiện tại (hiệu ứng hiện dần)
+    float tMo = 0;
     float chuotX = -1000, chuotY = -1000;
 
-    vector<BongBong> bongBong;
+    vector<QuangNen> quang;
     vector<HatNo> hat;
     vector<VongSong> vong;
 
-    // nội dung đã tách dòng để vẽ
-    vector<DongHienThi> dong;
+    NoiDungDaPhanTich parsed;
     unsigned long phienBanDaDung = (unsigned long)-1;
-    float cuon = 0, cuonDich = 0; // dòng đầu tiên đang hiển thị (cuộn mượt)
-    float caoDong = 20;
-    float rongKyTu = 9;
+    float cuon = 0, cuonDich = 0; // tính bằng pixel
+    float caoNoiDung = 0;
+    float caoDongVB = 21;
+    float rongKyTu = 8.5f;
 
-    string tieuDeMan; // tiêu đề màn hình hiện tại
-    float lac = 0;    // hiệu ứng rung khi nhập sai
+    string tieuDeMan;
+    float lac = 0;
 
 #if SFML_3
     std::optional<sf::Cursor> troTay, troMuiTen, troChu;
@@ -755,7 +1010,7 @@ struct TrangThai
 
 TrangThai *g = nullptr;
 
-void datConTro(int loai) // 0 mũi tên, 1 bàn tay, 2 chữ I
+void datConTro(int loai)
 {
     if (!g || loai == g->loaiTroHienTai)
         return;
@@ -775,7 +1030,7 @@ sf::String chuHienThi(const string &utf8, const sf::Font &font, bool boEmoji)
     for (size_t i = 0; i < ma.size(); i++)
     {
         uint32_t c = ma[i];
-        if (c == 27) // bỏ mã điều khiển ANSI kiểu ESC [ ... chữ
+        if (c == 27)
         {
             i++;
             if (i < ma.size() && ma[i] == '[')
@@ -788,19 +1043,19 @@ sf::String chuHienThi(const string &utf8, const sf::Font &font, bool boEmoji)
             continue;
         if (c == '\t') { kq += "    "; continue; }
         if (c < 32) continue;
+        if (boEmoji && (c >= 0x1F000 || (c >= 0x2600 && c <= 0x27BF) || (c >= 0x2B00 && c <= 0x2BFF) || (c >= 0x2300 && c <= 0x23FF)))
+            continue;
         if (c < 0x80 || font.hasGlyph(c)) { kq += sf::String((KyTu32)c); continue; }
         if (boEmoji) continue;
-        uint32_t thay = kyTuThayThe(c);
-        if (thay < 0x80 || font.hasGlyph(thay)) kq += sf::String((KyTu32)thay);
-        else kq += '*';
+        kq += sf::String((KyTu32)0x2022);
     }
-    if (boEmoji) // bỏ khoảng trắng thừa sinh ra khi xóa emoji
+    if (boEmoji)
     {
         sf::String gon;
         bool truocLaCach = true;
         for (size_t i = 0; i < kq.getSize(); i++)
         {
-            bool laCach = kq[i] == ' ';
+            bool laCach = (kq[i] == ' ');
             if (laCach && truocLaCach) continue;
             gon += kq[i];
             truocLaCach = laCach;
@@ -812,72 +1067,15 @@ sf::String chuHienThi(const string &utf8, const sf::Font &font, bool boEmoji)
     return kq;
 }
 
-sf::Color mauDong(const string &d)
-{
-    if (coChua(d, "❌") || coChua(d, "Lỗi") || coChua(d, "LỖI")) return sf::Color(255, 120, 120);
-    if (coChua(d, "⚠")) return sf::Color(255, 190, 90);
-    if (coChua(d, "✅") || coChua(d, "thành công") || coChua(d, "Thành công")) return sf::Color(120, 235, 160);
-    if (coChua(d, "🔔")) return sf::Color(255, 225, 110);
-    if (coChua(d, "═") || coChua(d, "║") || coChua(d, "─") || coChua(d, "━")) return sf::Color(110, 200, 255);
-    return sf::Color(228, 232, 245);
-}
-
-void dungLaiDong()
-{
-    if (g->phienBanDaDung == g->boDem.phienBan)
-        return;
-    g->phienBanDaDung = g->boDem.phienBan;
-    g->dong.clear();
-    const string &s = g->boDem.noiDung;
-    size_t dau = 0;
-    while (dau <= s.size())
-    {
-        size_t cuoi = s.find('\n', dau);
-        if (cuoi == string::npos) cuoi = s.size();
-        string mot = s.substr(dau, cuoi - dau);
-        DongHienThi d;
-        d.chu = chuHienThi(mot, g->fontChu, false);
-        d.mau = mauDong(mot);
-        g->dong.push_back(d);
-        dau = cuoi + 1;
-    }
-    // bỏ dòng trống ở đầu và cuối cho gọn
-    while (!g->dong.empty() && g->dong.back().chu.isEmpty()) g->dong.pop_back();
-    while (!g->dong.empty() && g->dong.front().chu.isEmpty()) g->dong.erase(g->dong.begin());
-    g->cuonDich = 1e9f; // nội dung mới -> cuộn xuống cuối (giống terminal)
-}
-
-// Lấy tiêu đề từ nội dung (dòng chữ đầu tiên không phải đường kẻ)
-string doanTieuDe()
-{
-    const string &s = g->boDem.noiDung;
-    size_t dau = 0;
-    while (dau < s.size())
-    {
-        size_t cuoi = s.find('\n', dau);
-        if (cuoi == string::npos) cuoi = s.size();
-        string d = s.substr(dau, cuoi - dau);
-        string gon;
-        vector<uint32_t> ma = giaiMaUTF8(d);
-        for (size_t i = 0; i < ma.size(); i++)
-            if (!(ma[i] >= 0x2500 && ma[i] <= 0x257F))
-                themUTF8(gon, ma[i]);
-        gon = catKhoangTrang(gon);
-        if (!gon.empty())
-            return gon;
-        dau = cuoi + 1;
-    }
-    return "";
-}
-
 // ============================================================
-// 6. VẼ HÌNH CƠ BẢN
+// 6. HÀM VẼ CƠ BẢN (Card, Pill, Gradient, Vector Icon, Avatar)
 // ============================================================
 void veHopBo(float x, float y, float w, float h, float r, sf::Color nen,
              sf::Color vien = sf::Color::Transparent, float doDayVien = 0)
 {
-    r = min(r, min(w, h) / 2);
-    const int soDiemMoiGoc = 8;
+    if (w <= 0 || h <= 0) return;
+    r = max(0.0f, min(r, min(w, h) / 2.0f));
+    const int soDiemMoiGoc = 7;
     sf::ConvexShape hinh;
     hinh.setPointCount(soDiemMoiGoc * 4);
     float tamX[4] = {x + w - r, x + r, x + r, x + w - r};
@@ -886,7 +1084,7 @@ void veHopBo(float x, float y, float w, float h, float r, sf::Color nen,
     for (int goc = 0; goc < 4; goc++)
         for (int i = 0; i < soDiemMoiGoc; i++)
         {
-            float a = (goc * 90 + 90.0f * i / (soDiemMoiGoc - 1)) * PI / 180;
+            float a = (goc * 90 + 90.0f * i / (soDiemMoiGoc - 1)) * PI / 180.0f;
             hinh.setPoint(k++, V(tamX[goc] + r * cos(a), tamY[goc] - r * sin(a)));
         }
     hinh.setFillColor(nen);
@@ -900,7 +1098,8 @@ void veHopBo(float x, float y, float w, float h, float r, sf::Color nen,
 
 void veTron(float x, float y, float r, sf::Color mau, sf::Color vien = sf::Color::Transparent, float doDay = 0)
 {
-    sf::CircleShape c(r, 40);
+    if (r <= 0) return;
+    sf::CircleShape c(r, 36);
     c.setOrigin(V(r, r));
     c.setPosition(V(x, y));
     c.setFillColor(mau);
@@ -908,12 +1107,34 @@ void veTron(float x, float y, float r, sf::Color mau, sf::Color vien = sf::Color
     g->cuaSo->draw(c);
 }
 
+void veChuNhat(float x, float y, float w, float h, sf::Color mau, float gocXoay = 0)
+{
+    sf::RectangleShape r(V(w, h));
+    r.setPosition(V(x, y));
+    r.setFillColor(mau);
+    if (gocXoay != 0)
+    {
+        r.setOrigin(V(w / 2, h / 2));
+        r.setPosition(V(x, y));
+        datXoay(r, gocXoay);
+    }
+    g->cuaSo->draw(r);
+}
+
 void veGradient(float x, float y, float w, float h, sf::Color tl, sf::Color tr, sf::Color bl, sf::Color br)
 {
     sf::Vertex v[4] = {
-        sf::Vertex{V(x, y), tl}, sf::Vertex{V(x + w, y), tr},
-        sf::Vertex{V(x, y + h), bl}, sf::Vertex{V(x + w, y + h), br}};
+        taoDinh(x, y, tl), taoDinh(x + w, y, tr),
+        taoDinh(x, y + h, bl), taoDinh(x + w, y + h, br)
+    };
     g->cuaSo->draw(v, 4, sf::PrimitiveType::TriangleStrip);
+}
+
+float doRong(const sf::Font &font, const sf::String &s, unsigned co, bool dam = false)
+{
+    sf::Text t = taoChu(font, s, co);
+    if (dam) t.setStyle(sf::Text::Bold);
+    return rongChu(t);
 }
 
 float veChu(const sf::Font &font, const sf::String &s, unsigned co, float x, float y, sf::Color mau,
@@ -927,38 +1148,820 @@ float veChu(const sf::Font &font, const sf::String &s, unsigned co, float x, flo
     return rongChu(t);
 }
 
-float doRong(const sf::Font &font, const sf::String &s, unsigned co, bool dam = false)
+sf::String catChoVua(const sf::Font &font, sf::String s, unsigned co, float rongToiDa, bool dam = false)
 {
-    sf::Text t = taoChu(font, s, co);
-    if (dam) t.setStyle(sf::Text::Bold);
-    return rongChu(t);
-}
-
-sf::String catChoVua(const sf::Font &font, sf::String s, unsigned co, float rongToiDa)
-{
-    if (doRong(font, s, co) <= rongToiDa)
+    if (rongToiDa <= 10) return sf::String();
+    if (doRong(font, s, co, dam) <= rongToiDa)
         return s;
-    while (s.getSize() > 1 && doRong(font, s + sf::String(L"…"), co) > rongToiDa)
+    sf::String baCham = sf::String((KyTu32)0x2026);
+    while (s.getSize() > 1 && doRong(font, s + baCham, co, dam) > rongToiDa)
         s.erase(s.getSize() - 1);
-    return s + sf::String(L"…");
+    return s + baCham;
 }
 
-// ============================================================
-// 7. KHỞI TẠO
-// ============================================================
-void taoBongBong(BongBong &b, bool ngauNhienY)
+vector<sf::String> ngatDongChoVua(const sf::Font &font, const sf::String &text, unsigned co,
+                                  float rongToiDa, int toiDaDong, bool dam = false)
 {
-    static const sf::Color bangMau[] = {sf::Color(90, 200, 255), sf::Color(190, 110, 255),
-                                        sf::Color(255, 120, 200), sf::Color(110, 255, 210)};
-    b.x = ngauNhien(0, (float)RONG);
-    b.y = ngauNhienY ? ngauNhien(0, (float)CAO) : (float)CAO + ngauNhien(10, 80);
-    b.r = ngauNhien(2, 9);
-    b.vy = ngauNhien(12, 40);
-    b.pha = ngauNhien(0, 2 * PI);
-    b.alpha = ngauNhien(25, 80);
-    b.mau = bangMau[rand() % 4];
+    vector<sf::String> ketQua;
+    if (text.isEmpty() || rongToiDa <= 20) return ketQua;
+
+    sf::String dong;
+    sf::String tu;
+    auto dayTu = [&]()
+    {
+        if (tu.isEmpty()) return;
+        sf::String thu = dong.isEmpty() ? tu : (dong + " " + tu);
+        if (doRong(font, thu, co, dam) <= rongToiDa)
+        {
+            dong = thu;
+        }
+        else
+        {
+            if (!dong.isEmpty()) ketQua.push_back(dong);
+            dong = tu;
+        }
+        tu.clear();
+    };
+
+    for (size_t i = 0; i < text.getSize(); i++)
+    {
+        if (text[i] == ' ') dayTu();
+        else tu += text[i];
+    }
+    dayTu();
+    if (!dong.isEmpty()) ketQua.push_back(dong);
+
+    if (toiDaDong > 0 && (int)ketQua.size() > toiDaDong)
+    {
+        ketQua.resize((size_t)toiDaDong);
+        ketQua.back() = catChoVua(font, ketQua.back() + sf::String((KyTu32)0x2026), co, rongToiDa, dam);
+    }
+    return ketQua;
 }
 
+// Vẽ Pill/Badge bo tròn (ví dụ: trạng thái, mã món, nhóm món) và trả về chiều rộng
+float vePill(float x, float y, const string &text, sf::Color mauChu, sf::Color mauNen,
+             unsigned co = 12, bool dam = true, float alpha = 1.0f, float padX = 10.0f, float cao = 22.0f)
+{
+    sf::String s = chuHienThi(text, g->fontNut, true);
+    float w = doRong(g->fontNut, s, co, dam) + padX * 2.0f;
+    veHopBo(x, y, w, cao, cao * 0.5f, doTrong(mauNen, alpha), doTrong(mauChu, 0.35f * alpha), 1.0f);
+    veChu(g->fontNut, s, co, x + padX, y + (cao - co * 1.28f) * 0.5f - 1.0f, doTrong(mauChu, alpha), dam);
+    return w;
+}
+
+// Vẽ thẻ kính mờ có bóng đổ và vệt sáng mảnh phía trên (web-card feel)
+void veTheKinh(float x, float y, float w, float h, float r, sf::Color nen,
+               sf::Color vien, float alpha = 1.0f, bool bong = true, sf::Color nhanTren = sf::Color::Transparent)
+{
+    if (bong)
+        veHopBo(x + 2, y + 6, w, h, r, sf::Color(0, 0, 0, (uint8_t)(85 * alpha)));
+    veHopBo(x, y, w, h, r, doTrong(nen, alpha), doTrong(vien, alpha), 1.0f);
+    // Phản sáng nhẹ ở mép trên thẻ
+    veHopBo(x + r * 0.7f, y + 1.0f, max(0.0f, w - r * 1.4f), 1.5f, 1.0f,
+            sf::Color(255, 255, 255, (uint8_t)(28 * alpha)));
+    if (nhanTren.a > 0)
+        veHopBo(x + 14, y, max(0.0f, w - 28), 3.0f, 1.5f, doTrong(nhanTren, alpha));
+}
+
+// Màu đặc trưng cho từng nhóm món
+sf::Color mauNhomMon(const string &nhom)
+{
+    if (coChua(nhom, "Khai vị")) return sf::Color(52, 211, 153);     // xanh lá tươi
+    if (coChua(nhom, "Món chính")) return sf::Color(245, 158, 11);   // vàng cam ẩm thực
+    if (coChua(nhom, "Đồ uống")) return sf::Color(56, 189, 248);     // xanh nước mát
+    if (coChua(nhom, "Tráng miệng")) return sf::Color(244, 114, 182);// hồng ngọt
+    return MAU_PURPLE;
+}
+
+LoaiIcon iconNhomMon(const string &nhom)
+{
+    if (coChua(nhom, "Khai vị")) return IC_KHAI_VI;
+    if (coChua(nhom, "Món chính")) return IC_MON_CHINH;
+    if (coChua(nhom, "Đồ uống")) return IC_DO_UONG;
+    if (coChua(nhom, "Tráng miệng")) return IC_TRANG_MIENG;
+    return IC_THUC_DON;
+}
+
+// Màu pill theo chuỗi trạng thái bất kỳ
+sf::Color mauTrangThai(const string &tt)
+{
+    if (coChua(tt, "Chờ") || coChua(tt, "Tạm hết") || coChua(tt, "Sắp hết")) return MAU_WARNING;
+    if (coChua(tt, "Đã thanh toán") || coChua(tt, "Đang bán") || coChua(tt, "bình thường") || coChua(tt, "hoạt động"))
+        return MAU_SUCCESS;
+    if (coChua(tt, "Đã xác nhận")) return MAU_INFO;
+    if (coChua(tt, "từ chối") || coChua(tt, "Đã hủy") || coChua(tt, "khóa") || coChua(tt, "HẾT") || coChua(tt, "Ngừng"))
+        return MAU_DANGER;
+    if (coChua(tt, "QUẢN LÝ") || coChua(tt, "Quản lý")) return MAU_ACCENT;
+    if (coChua(tt, "PHỤC VỤ") || coChua(tt, "Phục vụ")) return MAU_INFO;
+    if (coChua(tt, "KHÁCH")) return MAU_SUCCESS;
+    if (coChua(tt, "Đặt online")) return MAU_PURPLE;
+    if (coChua(tt, "Tại quầy")) return MAU_ACCENT;
+    if (tt == "Thu") return MAU_SUCCESS;
+    if (tt == "Chi") return MAU_DANGER;
+    return MAU_MUTED;
+}
+
+// Vẽ logo nhà hàng (nắp chuông cloche + làn khói ấm)
+void veLogoCloche(float cx, float cy, float s, sf::Color mau, float alpha = 1.0f)
+{
+    // Hơi nóng bay lên
+    for (int i = -1; i <= 1; i++)
+    {
+        float wave = sin(g->t * 2.8f + i * 1.4f) * s * 0.08f;
+        veHopBo(cx + i * s * 0.24f + wave - s * 0.03f, cy - s * 0.62f - (i == 0 ? s * 0.1f : 0),
+                s * 0.06f, s * 0.2f, s * 0.03f, doTrong(mau, 0.65f * alpha));
+    }
+    // Núm tròn đỉnh nắp
+    veTron(cx, cy - s * 0.28f, s * 0.11f, doTrong(mau, alpha));
+    // Vòm nắp bán nguyệt
+    sf::ConvexShape vom;
+    const int n = 18;
+    vom.setPointCount(n + 1);
+    for (int i = 0; i <= n; i++)
+    {
+        float a = PI * i / n;
+        vom.setPoint(i, V(cx + cos(a) * s * 0.54f, cy + s * 0.18f - sin(a) * s * 0.44f));
+    }
+    vom.setFillColor(doTrong(mau, alpha));
+    g->cuaSo->draw(vom);
+    // Phản sáng trên vòm
+    veTron(cx - s * 0.18f, cy - s * 0.02f, s * 0.12f, sf::Color(255, 255, 255, (uint8_t)(55 * alpha)));
+    // Đế đĩa
+    veHopBo(cx - s * 0.64f, cy + s * 0.21f, s * 1.28f, s * 0.11f, s * 0.055f, doTrong(mau, 0.95f * alpha));
+}
+
+// Vẽ bộ icon vector sắc nét ở tâm (cx, cy), bán kính r
+void veIcon(LoaiIcon loai, float cx, float cy, float r, sf::Color mau, float alpha = 1.0f)
+{
+    sf::Color c = doTrong(mau, alpha);
+    sf::Color cDim = doTrong(mau, 0.45f * alpha);
+    switch (loai)
+    {
+    case IC_KHAI_VI: // Bát salad + 2 lá xanh
+        veTron(cx - r * 0.26f, cy - r * 0.22f, r * 0.28f, cDim);
+        veTron(cx + r * 0.22f, cy - r * 0.26f, r * 0.24f, c);
+        {
+            sf::ConvexShape bat;
+            bat.setPointCount(12);
+            for (int i = 0; i < 12; i++)
+            {
+                float a = PI + PI * i / 11.0f;
+                bat.setPoint(i, V(cx + cos(a) * r * 0.72f, cy + r * 0.05f - sin(a) * r * 0.56f));
+            }
+            bat.setFillColor(c);
+            g->cuaSo->draw(bat);
+        }
+        veHopBo(cx - r * 0.35f, cy + r * 0.56f, r * 0.7f, r * 0.12f, r * 0.06f, c);
+        break;
+
+    case IC_MON_CHINH: // Đĩa nóng nắp cloche
+        veLogoCloche(cx, cy + r * 0.14f, r * 1.15f, mau, alpha);
+        break;
+
+    case IC_DO_UONG: // Ly trà sữa / đồ uống có ống hút
+        veChuNhat(cx + r * 0.18f, cy - r * 0.38f, r * 0.12f, r * 0.75f, c, 22);
+        {
+            sf::ConvexShape ly;
+            ly.setPointCount(4);
+            ly.setPoint(0, V(cx - r * 0.46f, cy - r * 0.25f));
+            ly.setPoint(1, V(cx + r * 0.46f, cy - r * 0.25f));
+            ly.setPoint(2, V(cx + r * 0.32f, cy + r * 0.65f));
+            ly.setPoint(3, V(cx - r * 0.32f, cy + r * 0.65f));
+            ly.setFillColor(cDim);
+            ly.setOutlineColor(c);
+            ly.setOutlineThickness(max(1.2f, r * 0.1f));
+            g->cuaSo->draw(ly);
+        }
+        veHopBo(cx - r * 0.52f, cy - r * 0.32f, r * 1.04f, r * 0.14f, r * 0.06f, c);
+        // Viên đá / trân châu
+        veTron(cx - r * 0.14f, cy + r * 0.42f, r * 0.09f, c);
+        veTron(cx + r * 0.12f, cy + r * 0.45f, r * 0.09f, c);
+        veTron(cx, cy + r * 0.25f, r * 0.08f, c);
+        break;
+
+    case IC_TRANG_MIENG: // Miếng bánh kem + cherry
+        veHopBo(cx - r * 0.58f, cy - r * 0.08f, r * 1.16f, r * 0.66f, r * 0.14f, cDim, c, max(1.2f, r * 0.09f));
+        veHopBo(cx - r * 0.58f, cy + r * 0.18f, r * 1.16f, r * 0.14f, 0, c);
+        veHopBo(cx - r * 0.58f, cy - r * 0.14f, r * 1.16f, r * 0.22f, r * 0.1f, c);
+        veTron(cx, cy - r * 0.34f, r * 0.2f, c);
+        break;
+
+    case IC_DON_HANG: // Tờ hóa đơn
+        veHopBo(cx - r * 0.48f, cy - r * 0.64f, r * 0.96f, r * 1.28f, r * 0.14f, cDim, c, max(1.2f, r * 0.1f));
+        veHopBo(cx - r * 0.28f, cy - r * 0.34f, r * 0.56f, r * 0.11f, r * 0.05f, c);
+        veHopBo(cx - r * 0.28f, cy - r * 0.06f, r * 0.56f, r * 0.11f, r * 0.05f, c);
+        veHopBo(cx - r * 0.28f, cy + r * 0.22f, r * 0.36f, r * 0.11f, r * 0.05f, c);
+        break;
+
+    case IC_GIO_HANG: // Xe đẩy siêu thị
+        veHopBo(cx - r * 0.62f, cy - r * 0.5f, r * 0.22f, r * 0.12f, r * 0.05f, c);
+        {
+            sf::ConvexShape gio;
+            gio.setPointCount(4);
+            gio.setPoint(0, V(cx - r * 0.46f, cy - r * 0.36f));
+            gio.setPoint(1, V(cx + r * 0.58f, cy - r * 0.36f));
+            gio.setPoint(2, V(cx + r * 0.42f, cy + r * 0.24f));
+            gio.setPoint(3, V(cx - r * 0.32f, cy + r * 0.24f));
+            gio.setFillColor(cDim);
+            gio.setOutlineColor(c);
+            gio.setOutlineThickness(max(1.2f, r * 0.1f));
+            g->cuaSo->draw(gio);
+        }
+        veTron(cx - r * 0.2f, cy + r * 0.5f, r * 0.14f, c);
+        veTron(cx + r * 0.32f, cy + r * 0.5f, r * 0.14f, c);
+        break;
+
+    case IC_KHACH_HANG:
+    case IC_NHAN_VIEN: // Avatar người
+        veTron(cx, cy - r * 0.26f, r * 0.3f, c);
+        {
+            sf::ConvexShape vai;
+            vai.setPointCount(12);
+            for (int i = 0; i < 12; i++)
+            {
+                float a = PI * i / 11.0f;
+                vai.setPoint(i, V(cx + cos(a) * r * 0.6f, cy + r * 0.6f - sin(a) * r * 0.46f));
+            }
+            vai.setFillColor(loai == IC_NHAN_VIEN ? c : cDim);
+            vai.setOutlineColor(c);
+            vai.setOutlineThickness(max(1.0f, r * 0.08f));
+            g->cuaSo->draw(vai);
+        }
+        break;
+
+    case IC_TAI_CHINH: // Ví / đồng xu
+        veHopBo(cx - r * 0.6f, cy - r * 0.44f, r * 1.2f, r * 0.88f, r * 0.18f, cDim, c, max(1.2f, r * 0.1f));
+        veHopBo(cx + r * 0.08f, cy - r * 0.16f, r * 0.58f, r * 0.32f, r * 0.12f, c);
+        veTron(cx + r * 0.26f, cy, r * 0.08f, sf::Color(20, 24, 38, (uint8_t)(220 * alpha)));
+        break;
+
+    case IC_THONG_KE: // 3 cột biểu đồ
+        veHopBo(cx - r * 0.54f, cy + r * 0.05f, r * 0.26f, r * 0.52f, r * 0.06f, cDim);
+        veHopBo(cx - r * 0.13f, cy - r * 0.48f, r * 0.26f, r * 1.05f, r * 0.06f, c);
+        veHopBo(cx + r * 0.28f, cy - r * 0.18f, r * 0.26f, r * 0.75f, r * 0.06f, doTrong(mau, 0.75f * alpha));
+        break;
+
+    case IC_NHAT_KY: // Đồng hồ
+        veTron(cx, cy, r * 0.62f, cDim, c, max(1.2f, r * 0.11f));
+        veHopBo(cx - r * 0.06f, cy - r * 0.36f, r * 0.12f, r * 0.4f, r * 0.05f, c);
+        veHopBo(cx - r * 0.04f, cy - r * 0.05f, r * 0.34f, r * 0.11f, r * 0.05f, c);
+        break;
+
+    case IC_THEM: // Dấu cộng
+        veHopBo(cx - r * 0.5f, cy - r * 0.12f, r, r * 0.24f, r * 0.1f, c);
+        veHopBo(cx - r * 0.12f, cy - r * 0.5f, r * 0.24f, r, r * 0.1f, c);
+        break;
+
+    case IC_SUA: // Bút chì chéo
+        veChuNhat(cx, cy, r * 1.1f, r * 0.3f, c, -45);
+        veTron(cx - r * 0.42f, cy + r * 0.42f, r * 0.11f, cDim);
+        break;
+
+    case IC_XOA: // Thùng rác
+        veHopBo(cx - r * 0.52f, cy - r * 0.42f, r * 1.04f, r * 0.14f, r * 0.06f, c);
+        veHopBo(cx - r * 0.22f, cy - r * 0.58f, r * 0.44f, r * 0.14f, r * 0.06f, c);
+        veHopBo(cx - r * 0.4f, cy - r * 0.22f, r * 0.8f, r * 0.82f, r * 0.12f, cDim, c, max(1.2f, r * 0.09f));
+        break;
+
+    case IC_TIM_KIEM: // Kính lúp
+        veTron(cx - r * 0.12f, cy - r * 0.12f, r * 0.42f, sf::Color::Transparent, c, max(1.6f, r * 0.14f));
+        veChuNhat(cx + r * 0.34f, cy + r * 0.34f, r * 0.48f, r * 0.16f, c, 45);
+        break;
+
+    case IC_KHOA: // Ổ khóa
+        veTron(cx, cy - r * 0.26f, r * 0.3f, sf::Color::Transparent, c, max(1.6f, r * 0.14f));
+        veHopBo(cx - r * 0.48f, cy - r * 0.12f, r * 0.96f, r * 0.72f, r * 0.14f, c);
+        veTron(cx, cy + r * 0.22f, r * 0.1f, sf::Color(20, 24, 38, (uint8_t)(220 * alpha)));
+        break;
+
+    case IC_CHIA_KHOA: // Chìa khóa
+        veTron(cx - r * 0.32f, cy, r * 0.28f, sf::Color::Transparent, c, max(1.6f, r * 0.14f));
+        veHopBo(cx - r * 0.06f, cy - r * 0.08f, r * 0.68f, r * 0.16f, r * 0.06f, c);
+        veHopBo(cx + r * 0.32f, cy + r * 0.04f, r * 0.12f, r * 0.24f, r * 0.04f, c);
+        veHopBo(cx + r * 0.5f, cy + r * 0.04f, r * 0.12f, r * 0.18f, r * 0.04f, c);
+        break;
+
+    case IC_XAC_NHAN: // Dấu tích
+        veChuNhat(cx - r * 0.22f, cy + r * 0.14f, r * 0.44f, r * 0.18f, c, 45);
+        veChuNhat(cx + r * 0.16f, cy - r * 0.04f, r * 0.86f, r * 0.18f, c, -45);
+        break;
+
+    case IC_TU_CHOI: // Dấu X
+        veChuNhat(cx, cy, r * 1.0f, r * 0.18f, c, 45);
+        veChuNhat(cx, cy, r * 1.0f, r * 0.18f, c, -45);
+        break;
+
+    case IC_CANH_BAO: // Tam giác cảnh báo
+        {
+            sf::ConvexShape tg;
+            tg.setPointCount(3);
+            tg.setPoint(0, V(cx, cy - r * 0.62f));
+            tg.setPoint(1, V(cx + r * 0.68f, cy + r * 0.52f));
+            tg.setPoint(2, V(cx - r * 0.68f, cy + r * 0.52f));
+            tg.setFillColor(cDim);
+            tg.setOutlineColor(c);
+            tg.setOutlineThickness(max(1.5f, r * 0.12f));
+            g->cuaSo->draw(tg);
+        }
+        veHopBo(cx - r * 0.07f, cy - r * 0.2f, r * 0.14f, r * 0.36f, r * 0.05f, c);
+        veTron(cx, cy + r * 0.32f, r * 0.08f, c);
+        break;
+
+    case IC_DANG_XUAT:
+    case IC_QUAY_LAI:
+    case IC_TRANG_TRUOC: // Mũi tên trái
+        veHopBo(cx - r * 0.38f, cy - r * 0.09f, r * 0.88f, r * 0.18f, r * 0.08f, c);
+        veChuNhat(cx - r * 0.26f, cy - r * 0.18f, r * 0.48f, r * 0.17f, c, -45);
+        veChuNhat(cx - r * 0.26f, cy + r * 0.18f, r * 0.48f, r * 0.17f, c, 45);
+        break;
+
+    case IC_TRANG_SAU: // Mũi tên phải
+        veHopBo(cx - r * 0.5f, cy - r * 0.09f, r * 0.88f, r * 0.18f, r * 0.08f, c);
+        veChuNhat(cx + r * 0.26f, cy - r * 0.18f, r * 0.48f, r * 0.17f, c, 45);
+        veChuNhat(cx + r * 0.26f, cy + r * 0.18f, r * 0.48f, r * 0.17f, c, -45);
+        break;
+
+    case IC_LUU: // Đĩa lưu
+        veHopBo(cx - r * 0.54f, cy - r * 0.54f, r * 1.08f, r * 1.08f, r * 0.16f, cDim, c, max(1.2f, r * 0.1f));
+        veHopBo(cx - r * 0.28f, cy - r * 0.54f, r * 0.56f, r * 0.34f, r * 0.06f, c);
+        veHopBo(cx - r * 0.32f, cy + r * 0.12f, r * 0.64f, r * 0.32f, r * 0.06f, c);
+        break;
+
+    case IC_HOP: // Hộp đơn hàng
+        veHopBo(cx - r * 0.56f, cy - r * 0.42f, r * 1.12f, r * 0.92f, r * 0.14f, cDim, c, max(1.2f, r * 0.1f));
+        veHopBo(cx - r * 0.56f, cy - r * 0.16f, r * 1.12f, r * 0.12f, 0, c);
+        veHopBo(cx - r * 0.14f, cy - r * 0.42f, r * 0.28f, r * 0.34f, 0, c);
+        break;
+
+    case IC_CHUONG: // Chuông thông báo
+        veTron(cx, cy - r * 0.06f, r * 0.42f, c);
+        veHopBo(cx - r * 0.56f, cy + r * 0.2f, r * 1.12f, r * 0.16f, r * 0.08f, c);
+        veTron(cx, cy + r * 0.46f, r * 0.14f, c);
+        break;
+
+    case IC_THONG_TIN: // Chữ i
+        veTron(cx, cy, r * 0.6f, cDim, c, max(1.2f, r * 0.1f));
+        veTron(cx, cy - r * 0.28f, r * 0.09f, c);
+        veHopBo(cx - r * 0.08f, cy - r * 0.08f, r * 0.16f, r * 0.42f, r * 0.06f, c);
+        break;
+
+    default: // Chấm tròn nhấn + đĩa nhỏ
+        veLogoCloche(cx, cy + r * 0.1f, r * 1.05f, mau, alpha);
+        break;
+    }
+}
+
+LoaiIcon doanIconTuChu(const string &chu)
+{
+    if (coChua(chu, "Đăng xuất") || coChua(chu, "Thoát")) return IC_DANG_XUAT;
+    if (coChua(chu, "Quay lại") || coChua(chu, "Hủy bỏ")) return IC_QUAY_LAI;
+    if (coChua(chu, "Trang sau")) return IC_TRANG_SAU;
+    if (coChua(chu, "Trang trước")) return IC_TRANG_TRUOC;
+    if (coChua(chu, "Giỏ hàng")) return IC_GIO_HANG;
+    if (coChua(chu, "Thêm") || coChua(chu, "Tạo đơn") || coChua(chu, "Nhập thêm") || coChua(chu, "Đăng ký")) return IC_THEM;
+    if (coChua(chu, "Sửa") || coChua(chu, "Cập nhật") || coChua(chu, "Đổi ")) return IC_SUA;
+    if (coChua(chu, "Xóa") || coChua(chu, "Hủy đơn")) return IC_XOA;
+    if (coChua(chu, "Tìm")) return IC_TIM_KIEM;
+    if (coChua(chu, "Thống kê") || coChua(chu, "báo cáo") || coChua(chu, "Báo cáo")) return IC_THONG_KE;
+    if (coChua(chu, "tài chính") || coChua(chu, "thu chi") || coChua(chu, "Thu") || coChua(chu, "Chi") || coChua(chu, "thanh toán")) return IC_TAI_CHINH;
+    if (coChua(chu, "Nhật ký") || coChua(chu, "Lịch sử")) return IC_NHAT_KY;
+    if (coChua(chu, "khách hàng") || coChua(chu, "Khách hàng") || coChua(chu, "Thông tin tài khoản")) return IC_KHACH_HANG;
+    if (coChua(chu, "nhân viên") || coChua(chu, "Nhân viên")) return IC_NHAN_VIEN;
+    if (coChua(chu, "mật khẩu") || coChua(chu, "Đăng nhập") || coChua(chu, "tài khoản đăng nhập")) return IC_CHIA_KHOA;
+    if (coChua(chu, "Khóa") || coChua(chu, "khóa")) return IC_KHOA;
+    if (coChua(chu, "Khai vị")) return IC_KHAI_VI;
+    if (coChua(chu, "Món chính")) return IC_MON_CHINH;
+    if (coChua(chu, "Đồ uống")) return IC_DO_UONG;
+    if (coChua(chu, "Tráng miệng")) return IC_TRANG_MIENG;
+    if (coChua(chu, "thực đơn") || coChua(chu, "Thực đơn") || coChua(chu, "món")) return IC_THUC_DON;
+    if (coChua(chu, "chờ xác nhận") || coChua(chu, "Chờ quản lý")) return IC_CHUONG;
+    if (coChua(chu, "Đơn hàng của tôi") || coChua(chu, "đặt hàng")) return IC_HOP;
+    if (coChua(chu, "đơn") || coChua(chu, "Đơn")) return IC_DON_HANG;
+    if (coChua(chu, "Xác nhận") || coChua(chu, "Hoàn tất") || chu == "Có") return IC_XAC_NHAN;
+    if (coChua(chu, "Từ chối") || chu == "Không") return IC_TU_CHOI;
+    if (coChua(chu, "Lưu") || coChua(chu, "Xuất")) return IC_LUU;
+    return IC_MAC_DINH;
+}
+
+// ============================================================
+// 7. BỘ PHÂN TÍCH NỘI DUNG TỰ ĐỘNG (COUT -> THẺ WEB ĐẸP)
+// ============================================================
+string doanTieuDeTho(const string &raw)
+{
+    vector<string> dong = tachDong(raw);
+    for (const string &d : dong)
+    {
+        if (laDuongKe(d)) continue;
+        string s = lamSachUTF8(d, true);
+        if (!s.empty())
+            return s;
+    }
+    return "";
+}
+
+NoiDungDaPhanTich phanTichNoiDung(const string &raw)
+{
+    NoiDungDaPhanTich kq;
+    vector<string> dongRaw = tachDong(raw);
+
+    // Bỏ dòng trống đầu/cuối
+    while (!dongRaw.empty() && lamSachUTF8(dongRaw.front(), false).empty()) dongRaw.erase(dongRaw.begin());
+    while (!dongRaw.empty() && lamSachUTF8(dongRaw.back(), false).empty()) dongRaw.pop_back();
+    if (dongRaw.empty())
+        return kq;
+
+    // 1. Màn hình chào / đăng nhập
+    if (coChua(raw, "HỆ THỐNG QUẢN LÝ NHÀ HÀNG") && coChua(raw, "CHÀO MỪNG"))
+    {
+        kq.kieu = ND_HERO_CHAO;
+        kq.tieuDe = "HỆ THỐNG QUẢN LÝ NHÀ HÀNG";
+        kq.phuDe = "Quản lý thực đơn • Đặt món online • Điều phối đơn • Tài chính";
+        return kq;
+    }
+
+    // 2. Danh sách thực đơn / kết quả tìm kiếm món (pattern "[1] MA | TEN")
+    if (coChua(raw, "THỰC ĐƠN — Nhóm:") || coChua(raw, "KẾT QUẢ TÌM KIẾM \""))
+    {
+        for (size_t i = 0; i < dongRaw.size(); i++)
+        {
+            string s = lamSachUTF8(dongRaw[i], true);
+            if (s.empty() || laDuongKe(dongRaw[i])) continue;
+
+            if (coChua(s, "THỰC ĐƠN") || coChua(s, "KẾT QUẢ TÌM KIẾM"))
+            {
+                vector<string> phan = tachChuoi(s, '|');
+                if (!phan.empty())
+                {
+                    string dau = catKhoangTrang(phan[0]);
+                    size_t dash = dau.find("—");
+                    if (dash != string::npos)
+                    {
+                        kq.tieuDe = catKhoangTrang(dau.substr(0, dash));
+                        string sauDash = catKhoangTrang(dau.substr(dash + 3));
+                        if (!sauDash.empty()) kq.chips.push_back(sauDash);
+                    }
+                    else
+                    {
+                        kq.tieuDe = dau;
+                    }
+                }
+                for (size_t p = 1; p < phan.size(); p++)
+                {
+                    string ch = catKhoangTrang(phan[p]);
+                    if (!ch.empty()) kq.chips.push_back(ch);
+                }
+                continue;
+            }
+
+            if (s[0] == '[')
+            {
+                size_t closeB = s.find(']');
+                if (closeB != string::npos)
+                {
+                    TheMon m;
+                    m.stt = s.substr(1, closeB - 1);
+                    string con = catKhoangTrang(s.substr(closeB + 1));
+                    vector<string> p1 = tachChuoi(con, '|');
+                    m.ma = p1.size() >= 1 ? catKhoangTrang(p1[0]) : "";
+                    m.ten = p1.size() >= 2 ? catKhoangTrang(p1[1]) : con;
+
+                    if (i + 1 < dongRaw.size())
+                    {
+                        string s2 = lamSachUTF8(dongRaw[i + 1], true);
+                        vector<string> p2 = tachChuoi(s2, '|');
+                        if (p2.size() >= 4)
+                        {
+                            m.nhom = catKhoangTrang(p2[0]);
+                            m.gia = catKhoangTrang(p2[1]);
+                            m.conLaiText = catKhoangTrang(p2[2]);
+                            m.trangThai = catKhoangTrang(p2[3]);
+                            // Trích số lượng tồn kho
+                            size_t colon = m.conLaiText.find(':');
+                            if (colon != string::npos)
+                            {
+                                string after = catKhoangTrang(m.conLaiText.substr(colon + 1));
+                                m.soLuong = atoi(after.c_str());
+                            }
+                            i++;
+                        }
+                    }
+                    kq.dsMon.push_back(m);
+                }
+            }
+        }
+        if (!kq.dsMon.empty())
+        {
+            kq.kieu = ND_THUC_DON;
+            return kq;
+        }
+    }
+
+    // 3. Nhật ký hoạt động (Audit log)
+    if (coChua(raw, "NHẬT KÝ HOẠT ĐỘNG"))
+    {
+        kq.kieu = ND_NHAT_KY;
+        kq.tieuDe = "NHẬT KÝ HOẠT ĐỘNG";
+        for (const string &d : dongRaw)
+        {
+            if (laDuongKe(d)) continue;
+            string s = lamSachUTF8(d, true);
+            if (s.empty() || coChua(s, "NHẬT KÝ HOẠT ĐỘNG") || coChua(s, "Chưa có hoạt động")) continue;
+            vector<string> p = tachChuoi(s, '|');
+            if (p.size() >= 3 && p[0].size() >= 10 && p[0][4] == '-')
+            {
+                DongLog l;
+                l.thoiGian = catKhoangTrang(p[0]);
+                l.loai = catKhoangTrang(p[1]);
+                string nd;
+                for (size_t k = 2; k < p.size(); k++)
+                    nd += (k > 2 ? " | " : "") + catKhoangTrang(p[k]);
+                l.noiDung = nd;
+                kq.logs.push_back(l);
+            }
+            else if (!kq.logs.empty())
+            {
+                kq.logs.back().noiDung += " • " + s;
+            }
+        }
+        return kq;
+    }
+
+    // 4. Báo cáo / Thống kê (KPI + biểu đồ thanh ngang)
+    if (coChua(raw, "BÁO CÁO TÀI CHÍNH") || coChua(raw, "THỐNG KÊ MÓN ĂN") || coChua(raw, "THỐNG KÊ KHÁCH HÀNG"))
+    {
+        kq.kieu = ND_THONG_KE;
+        bool trongCanhBao = false;
+        bool trongBieuDo = false;
+        for (const string &d : dongRaw)
+        {
+            if (laDuongKe(d)) continue;
+            string s = lamSachUTF8(d, true);
+            if (s.empty()) continue;
+            if (coChua(s, "BÁO CÁO TÀI CHÍNH:"))
+            {
+                kq.tieuDe = "BÁO CÁO TÀI CHÍNH";
+                size_t col = s.find(':');
+                if (col != string::npos) kq.chips.push_back(catKhoangTrang(s.substr(col + 1)));
+                continue;
+            }
+            if (coChua(s, "THỐNG KÊ MÓN ĂN") || coChua(s, "THỐNG KÊ KHÁCH HÀNG") ||
+                s == "THỐNG KÊ" || s == "XUẤT BÁO CÁO")
+            {
+                if (kq.tieuDe.empty()) kq.tieuDe = s;
+                continue;
+            }
+            if (coChua(s, "Cơ cấu theo danh mục") || coChua(s, "Phân loại theo nhóm"))
+            {
+                trongBieuDo = true; trongCanhBao = false;
+                kq.tieuDeBieuDo = s;
+                continue;
+            }
+            if (coChua(s, "Cần nhập hàng"))
+            {
+                trongCanhBao = true; trongBieuDo = false;
+                kq.tieuDeCanhBao = s;
+                continue;
+            }
+            if (coChua(s, "Đã lưu báo cáo vào:"))
+            {
+                kq.chips.push_back(s);
+                continue;
+            }
+            if (trongCanhBao)
+            {
+                if (!coChua(s, "(không có)")) kq.dsCanhBao.push_back(s);
+                continue;
+            }
+            if (trongBieuDo)
+            {
+                if (coChua(s, "(không có")) continue;
+                string sach = s;
+                if (sach.size() >= 2 && (sach[0] == '-' || sach.rfind("•", 0) == 0))
+                    sach = catKhoangTrang(sach.substr(sach[0] == '-' ? 1 : 3));
+                size_t col = sach.find(':');
+                if (col != string::npos)
+                {
+                    MucBieuDo b;
+                    b.ten = catKhoangTrang(sach.substr(0, col));
+                    b.giaTriHien = catKhoangTrang(sach.substr(col + 1));
+                    b.giaTriSo = chuyenSoThuc(b.giaTriHien);
+                    if (coChua(b.ten, "(Thu)")) b.mau = MAU_SUCCESS;
+                    else if (coChua(b.ten, "(Chi)")) b.mau = MAU_DANGER;
+                    else b.mau = mauNhomMon(b.ten);
+                    kq.bieuDo.push_back(b);
+                }
+                continue;
+            }
+            size_t col = s.find(':');
+            if (col != string::npos)
+            {
+                MucKPI m;
+                m.nhan = catKhoangTrang(s.substr(0, col));
+                m.giaTri = catKhoangTrang(s.substr(col + 1));
+                if (coChua(m.nhan, "Tổng thu") || coChua(m.nhan, "Đang bán") || coChua(m.nhan, "hoạt động"))
+                { m.mau = MAU_SUCCESS; m.icon = IC_XAC_NHAN; }
+                else if (coChua(m.nhan, "Tổng chi") || coChua(m.nhan, "Ngừng") || coChua(m.nhan, "bị khóa"))
+                { m.mau = MAU_DANGER; m.icon = IC_KHOA; }
+                else if (coChua(m.nhan, "Lợi nhuận") || coChua(m.nhan, "Tạm hết"))
+                { m.mau = coChua(m.giaTri, "-") ? MAU_DANGER : MAU_ACCENT; m.icon = IC_THONG_KE; }
+                else if (coChua(m.nhan, "Doanh thu") || coChua(m.nhan, "kho"))
+                { m.mau = MAU_INFO; m.icon = IC_TAI_CHINH; }
+                else
+                { m.mau = MAU_PURPLE; m.icon = IC_HOP; }
+                kq.kpis.push_back(m);
+            }
+        }
+        if (!kq.kpis.empty())
+            return kq;
+    }
+
+    // 5. Danh sách nhiều hồ sơ nhân viên (nhiều "Mã NV:")
+    int demMaNV = 0;
+    for (const string &d : dongRaw)
+        if (coChua(d, "Mã NV:")) demMaNV++;
+    if (demMaNV >= 1 && (coChua(raw, "DANH SÁCH NHÂN VIÊN") || coChua(raw, "KẾT QUẢ TÌM KIẾM")))
+    {
+        kq.kieu = ND_HO_SO_LIST;
+        TheHoSo hienTai;
+        for (const string &d : dongRaw)
+        {
+            if (laDuongKe(d))
+            {
+                if (!hienTai.truong.empty()) { kq.dsHoSo.push_back(hienTai); hienTai = TheHoSo(); }
+                continue;
+            }
+            string s = lamSachUTF8(d, true);
+            if (s.empty()) continue;
+            if (coChua(s, "DANH SÁCH NHÂN VIÊN") || coChua(s, "KẾT QUẢ TÌM KIẾM"))
+            {
+                size_t dash = s.find("—");
+                if (dash != string::npos)
+                {
+                    kq.tieuDe = catKhoangTrang(s.substr(0, dash));
+                    kq.chips.push_back(catKhoangTrang(s.substr(dash + 3)));
+                }
+                else kq.tieuDe = s;
+                continue;
+            }
+            size_t col = s.find(':');
+            if (col != string::npos)
+            {
+                CapThongTin ct{catKhoangTrang(s.substr(0, col)), catKhoangTrang(s.substr(col + 1))};
+                if (ct.nhan == "Mã NV") hienTai.ma = ct.giaTri;
+                hienTai.truong.push_back(ct);
+            }
+        }
+        if (!hienTai.truong.empty()) kq.dsHoSo.push_back(hienTai);
+        if (!kq.dsHoSo.empty()) return kq;
+    }
+
+    // 6. Thẻ chi tiết đơn hàng / checkout / giỏ hàng / món ăn / KH / NV / giao dịch
+    bool trongLichSu = false;
+    for (const string &d : dongRaw)
+    {
+        if (laDuongKe(d)) continue;
+        string s = lamSachUTF8(d, true);
+        if (s.empty()) continue;
+
+        if (coChua(s, "LỊCH SỬ ĐƠN HÀNG")) { trongLichSu = true; continue; }
+        if (trongLichSu)
+        {
+            if (!coChua(s, "(Chưa có")) kq.lichSuDon.push_back(s);
+            continue;
+        }
+
+        // Dòng tổng tiền
+        if (coChua(s, "TỔNG TIỀN:"))
+        {
+            size_t col = s.find(':');
+            if (col != string::npos) kq.tongTien = catKhoangTrang(s.substr(col + 1));
+            continue;
+        }
+
+        // Dòng món trong hóa đơn/giỏ hàng: "1. Matcha Latte | 2 x 50.000 = 100.000 VND"
+        if (s.find('|') != string::npos && s.find('x') != string::npos && s.find('=') != string::npos)
+        {
+            string so;
+            string sauSo = boSoThuTu(s, so);
+            vector<string> p = tachChuoi(sauSo, '|');
+            if (p.size() >= 2)
+            {
+                vector<string> pt = tachChuoi(p[1], '=');
+                DongHoaDon hd;
+                hd.stt = so.empty() ? to_string(kq.dsDongMon.size() + 1) : so;
+                hd.ten = catKhoangTrang(p[0]);
+                hd.chiTiet = catKhoangTrang(pt[0]);
+                hd.thanhTien = pt.size() >= 2 ? catKhoangTrang(pt[1]) : "";
+                kq.dsDongMon.push_back(hd);
+                continue;
+            }
+        }
+
+        if (coChua(s, "(Chưa có món)"))
+        {
+            kq.tieuDeBangMon = kq.tieuDeBangMon.empty() ? "CÁC MÓN ĐÃ CHỌN" : kq.tieuDeBangMon;
+            continue;
+        }
+
+        // Tiêu đề khu vực (không có dấu ':')
+        size_t col = s.find(':');
+        if (col == string::npos)
+        {
+            if (coChua(s, "GIỎ HÀNG") || coChua(s, "CÁC MÓN ĐÃ CHỌN"))
+                kq.tieuDeBangMon = s;
+            else if (kq.tieuDeChiTiet.empty())
+                kq.tieuDeChiTiet = s;
+            continue;
+        }
+
+        // Cặp Key : Value
+        string k = catKhoangTrang(s.substr(0, col));
+        string v = catKhoangTrang(s.substr(col + 1));
+        if (k.size() > 28 || k.empty()) continue;
+
+        if (k == "Mã đơn")
+        {
+            size_t mo = v.find('['), dong = v.find(']');
+            if (mo != string::npos && dong != string::npos && dong > mo)
+            {
+                kq.nhanChinh = catKhoangTrang(v.substr(mo + 1, dong - mo - 1));
+                v = catKhoangTrang(v.substr(0, mo));
+            }
+        }
+        kq.truong.push_back({k, v});
+    }
+
+    if (coChua(raw, "THÔNG TIN GIAO HÀNG") && (!kq.dsDongMon.empty() || !kq.tongTien.empty()))
+    {
+        kq.kieu = ND_CHECKOUT;
+        return kq;
+    }
+    if (!kq.truong.empty() || !kq.dsDongMon.empty() || !kq.tongTien.empty())
+    {
+        if (kq.tieuDeChiTiet.empty() && kq.truong.empty())
+            kq.tieuDeChiTiet = kq.tieuDeBangMon.empty() ? "DANH SÁCH MÓN" : kq.tieuDeBangMon;
+        kq.kieu = ND_CHI_TIET;
+        return kq;
+    }
+
+    // 7. Hộp thông báo ngắn (thành công / cảnh báo / lỗi / thông tin)
+    if (dongRaw.size() <= 8)
+    {
+        kq.kieu = ND_THONG_BAO;
+        if (coChua(raw, "❌") || coChua(raw, "✗") || coChua(raw, "Lỗi") || coChua(raw, "LỖI") ||
+            coChua(raw, "Không thể") || coChua(raw, "không đủ") || coChua(raw, "không còn bán"))
+            kq.mucDoTB = 3;
+        else if (coChua(raw, "✅") || coChua(raw, "✓") || coChua(raw, "thành công") || coChua(raw, "Thành công") ||
+                 coChua(raw, "Đã lưu") || coChua(raw, "Đã xác nhận") || coChua(raw, "Đã hủy") || coChua(raw, "Đã tạo"))
+            kq.mucDoTB = 1;
+        else if (coChua(raw, "⚠") || coChua(raw, "Chưa có") || coChua(raw, "Không có") || coChua(raw, "trống"))
+            kq.mucDoTB = 2;
+        else
+            kq.mucDoTB = 0;
+
+        for (const string &d : dongRaw)
+        {
+            if (laDuongKe(d)) continue;
+            string s = lamSachUTF8(d, true);
+            if (!s.empty()) kq.dongTB.push_back(s);
+        }
+        return kq;
+    }
+
+    // 8. Fallback: văn bản được tô màu gọn gàng trong thẻ kính
+    kq.kieu = ND_VAN_BAN;
+    for (const string &d : dongRaw)
+    {
+        if (laDuongKe(d))
+        {
+            kq.dongVB.push_back({sf::String(), MAU_BORDER, false, true});
+            continue;
+        }
+        DongVanBan dv;
+        dv.chu = chuHienThi(d, g->fontChu, false);
+        if (coChua(d, "❌") || coChua(d, "Lỗi") || coChua(d, "LỖI")) dv.mau = MAU_DANGER;
+        else if (coChua(d, "⚠")) dv.mau = MAU_WARNING;
+        else if (coChua(d, "✅") || coChua(d, "thành công")) dv.mau = MAU_SUCCESS;
+        else if (coChua(d, "🔔")) dv.mau = MAU_ACCENT;
+        else dv.mau = MAU_TEXT;
+        kq.dongVB.push_back(dv);
+    }
+    return kq;
+}
+
+void dungLaiNoiDung()
+{
+    if (g->phienBanDaDung == g->boDem.phienBan)
+        return;
+    g->phienBanDaDung = g->boDem.phienBan;
+    g->parsed = phanTichNoiDung(g->boDem.noiDung);
+    g->cuon = g->cuonDich = 0;
+}
+
+// ============================================================
+// 8. KHỞI TẠO & HIỆU ỨNG NỀN SANG TRỌNG
+// ============================================================
 void khoiTao()
 {
     if (g)
@@ -966,17 +1969,16 @@ void khoiTao()
     g = new TrangThai();
     srand((unsigned)time(nullptr));
 
-    // Font đơn cách hỗ trợ tiếng Việt (ưu tiên file trong thư mục assets/ nếu có).
-    // Font phải có đủ chữ có dấu như "ở", "ế" (U+1EDF, U+1EBF) mới được chọn.
     const char *dsFontChu[] = {
         "assets/font_noidung.ttf",
-        "/System/Library/Fonts/SFNSMono.ttf",            // macOS
-        "/System/Library/Fonts/Supplemental/Courier New.ttf",
-        "C:/Windows/Fonts/consola.ttf",                  // Windows
+        "C:/Windows/Fonts/consola.ttf",
         "C:/Windows/Fonts/cour.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", // Linux
+        "/System/Library/Fonts/SFNSMono.ttf",
+        "/System/Library/Fonts/Supplemental/Courier New.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
         "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
-        "/System/Library/Fonts/Menlo.ttc"};              // dự phòng (thiếu vài chữ có dấu)
+        "/System/Library/Fonts/Menlo.ttc"
+    };
     bool coFont = false;
     for (const char *p : dsFontChu)
         if (moFont(g->fontChu, p))
@@ -990,33 +1992,33 @@ void khoiTao()
 
     const char *dsFontNut[] = {
         "assets/font_nut.ttf",
-        "/System/Library/Fonts/Supplemental/Arial.ttf",  // macOS
-        "/Library/Fonts/Arial Unicode.ttf",
-        "C:/Windows/Fonts/segoeui.ttf",                  // Windows
+        "C:/Windows/Fonts/segoeui.ttf",
         "C:/Windows/Fonts/arial.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", // Linux
-        "/usr/share/fonts/TTF/DejaVuSans.ttf"};
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+        "/Library/Fonts/Arial Unicode.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans.ttf"
+    };
     for (const char *p : dsFontNut)
         if (moFont(g->fontNut, p)) { g->coFontNut = true; break; }
     if (!g->coFontNut)
         g->fontNut = g->fontChu;
 
-    g->caoDong = (float)std::ceil(g->fontChu.getLineSpacing(CO_CHU_NOI_DUNG)) + 2;
+    g->caoDongVB = (float)std::ceil(g->fontChu.getLineSpacing(CO_CHU_NOI_DUNG)) + 3.0f;
     g->rongKyTu = g->fontChu.getGlyph('M', CO_CHU_NOI_DUNG, false).advance;
 
-    string tieuDe = "Hệ thống quản lý nhà hàng";
-    sf::String tieuDeCuaSo = sf::String::fromUtf8(tieuDe.begin(), tieuDe.end());
+    string tieuDe = "Bistro Manager — Hệ thống quản lý nhà hàng";
     sf::ContextSettings caiDat;
 #if SFML_3
     caiDat.antiAliasingLevel = 8;
-    g->cuaSo = new sf::RenderWindow(sf::VideoMode({RONG, CAO}), tieuDeCuaSo,
+    g->cuaSo = new sf::RenderWindow(sf::VideoMode({RONG, CAO}), sfU8(tieuDe),
                                     sf::Style::Titlebar | sf::Style::Close, sf::State::Windowed, caiDat);
     g->troTay = sf::Cursor::createFromSystem(sf::Cursor::Type::Hand);
     g->troMuiTen = sf::Cursor::createFromSystem(sf::Cursor::Type::Arrow);
     g->troChu = sf::Cursor::createFromSystem(sf::Cursor::Type::Text);
 #else
     caiDat.antialiasingLevel = 8;
-    g->cuaSo = new sf::RenderWindow(sf::VideoMode(RONG, CAO), tieuDeCuaSo,
+    g->cuaSo = new sf::RenderWindow(sf::VideoMode(RONG, CAO), sfU8(tieuDe),
                                     sf::Style::Titlebar | sf::Style::Close, caiDat);
     g->troTay.loadFromSystem(sf::Cursor::Hand);
     g->troMuiTen.loadFromSystem(sf::Cursor::Arrow);
@@ -1026,9 +2028,6 @@ void khoiTao()
     g->cuaSo->setKeyRepeatEnabled(true);
 
 #ifdef __APPLE__
-    // Trên macOS Sonoma+, NSTextView ẩn không gắn vào cửa sổ của SFML bị lỗi với bộ gõ
-    // tiếng Việt/Nhật của hệ thống (nuốt toàn bộ phím chữ cái Latinh a-z).
-    // Tắt NSTextView ẩn đó để nhận trực tiếp phím vật lý + bộ gõ Telex tích hợp.
 #if SFML_3
     void *nsw = (void *)g->cuaSo->getNativeHandle();
 #else
@@ -1050,17 +2049,15 @@ void khoiTao()
     }
 #endif
 
-    g->bongBong.resize(55);
-    for (size_t i = 0; i < g->bongBong.size(); i++)
-        taoBongBong(g->bongBong[i], true);
+    // 4 quầng sáng ambient chuyển động êm ái (phong cách web SaaS hiện đại)
+    g->quang.push_back({180, 180, 260, 12, 8, 0.0f, sf::Color(245, 166, 35, 18)});
+    g->quang.push_back({1020, 200, 290, -10, 9, 1.8f, sf::Color(96, 165, 250, 16)});
+    g->quang.push_back({940, 620, 250, -8, -11, 3.2f, sf::Color(244, 114, 182, 14)});
+    g->quang.push_back({240, 640, 270, 9, -7, 4.7f, sf::Color(52, 211, 153, 12)});
 
-    // Từ giờ mọi "cout << ..." đều đi vào khung nội dung trên cửa sổ
     g->coutCu = cout.rdbuf(&g->boDem);
 }
 
-// ============================================================
-// 8. CÁC THÀNH PHẦN DÙNG CHUNG CỦA MỖI KHUNG HÌNH
-// ============================================================
 void batDauManHinh(const string &tieuDe)
 {
     g->tieuDeMan = tieuDe;
@@ -1085,13 +2082,12 @@ void banHat(float x, float y, sf::Color mau, int soLuong, float tocDo)
         float v = ngauNhien(tocDo * 0.35f, tocDo);
         h.x = x; h.y = y;
         h.vx = cos(goc) * v; h.vy = sin(goc) * v;
-        h.tuoiTho = h.song = ngauNhien(0.35f, 0.75f);
-        h.r = ngauNhien(2, 4.5f);
-        h.mau = tronMau(mau, sf::Color::White, ngauNhien(0, 0.6f));
+        h.tuoiTho = h.song = ngauNhien(0.32f, 0.65f);
+        h.r = ngauNhien(1.8f, 3.8f);
+        h.mau = tronMau(mau, sf::Color::White, ngauNhien(0.0f, 0.55f));
         g->hat.push_back(h);
     }
-    VongSong vs = {x, y, 0, mau};
-    g->vong.push_back(vs);
+    g->vong.push_back({x, y, 0, mau});
 }
 
 void xuLySuKienChung(const SuKien &sk)
@@ -1107,110 +2103,73 @@ void xuLySuKienChung(const SuKien &sk)
 
 void veNen()
 {
-    float t = g->t;
-    // Gradient 4 góc, màu thay đổi chậm theo thời gian
-    sf::Color tl(18 + (int)(10 * sin(t * 0.30f)), 16, 42 + (int)(12 * sin(t * 0.20f)));
-    sf::Color tr(36, 18 + (int)(8 * sin(t * 0.25f + 1)), 64);
-    sf::Color bl(12, 30 + (int)(10 * sin(t * 0.35f + 2)), 58);
-    sf::Color br(48 + (int)(14 * sin(t * 0.28f + 3)), 16, 58);
-    veGradient(0, 0, (float)RONG, (float)CAO, tl, tr, bl, br);
+    // Gradient nền tối sâu sang trọng
+    veGradient(0, 0, (float)RONG, (float)CAO,
+               sf::Color(11, 14, 23), sf::Color(18, 22, 36),
+               sf::Color(14, 18, 30), sf::Color(26, 20, 34));
 
-    // Bong bóng bay lên, lắc lư nhẹ
-    for (size_t i = 0; i < g->bongBong.size(); i++)
+    // Các quầng sáng ambient chuyển động cực dịu
+    for (size_t i = 0; i < g->quang.size(); i++)
     {
-        BongBong &b = g->bongBong[i];
-        b.y -= b.vy * g->dt;
-        float x = b.x + sin(t * 0.8f + b.pha) * 14;
-        if (b.y < -20)
-            taoBongBong(b, false);
-        float nhapNhay = 0.7f + 0.3f * sin(t * 2 + b.pha);
-        veTron(x, b.y, b.r * 2.2f, doTrong(b.mau, b.alpha * 0.25f * nhapNhay / 255));
-        veTron(x, b.y, b.r, doTrong(b.mau, b.alpha * nhapNhay / 255));
+        QuangNen &q = g->quang[i];
+        float ox = q.x + sin(g->t * 0.28f + q.pha) * 55.0f;
+        float oy = q.y + cos(g->t * 0.22f + q.pha) * 35.0f;
+        for (int k = 0; k < 5; k++)
+            veTron(ox, oy, q.r - k * (q.r * 0.16f), doTrong(q.mau, 0.55f + k * 0.12f));
     }
 
-    // Quầng sáng đi theo chuột
-    for (int i = 0; i < 6; i++)
-        veTron(g->chuotX, g->chuotY, 160.0f - i * 24, sf::Color(140, 120, 255, 7));
+    // Lưới chấm mờ tinh tế (tạo chiều sâu như giao diện web SaaS)
+    static sf::VertexArray luoiCham;
+    if (luoiCham.getVertexCount() == 0)
+    {
+        luoiCham.setPrimitiveType(sf::PrimitiveType::Points);
+        for (float y = 24; y < CAO; y += 36)
+            for (float x = 24; x < RONG; x += 36)
+                luoiCham.append(taoDinh(x, y, sf::Color(255, 255, 255, 11)));
+    }
+    g->cuaSo->draw(luoiCham);
+
+    // Ánh sáng theo con trỏ chuột (nhẹ, sang)
+    for (int i = 0; i < 4; i++)
+        veTron(g->chuotX, g->chuotY, 130.0f - i * 26.0f, sf::Color(245, 166, 35, 5));
 }
 
-void veThanhTren()
+void veThanhTren(const string &rolePill = "")
 {
-    veGradient(0, 0, (float)RONG, CAO_THANH_TREN, sf::Color(24, 22, 52, 235), sf::Color(40, 24, 70, 235),
-               sf::Color(20, 20, 46, 235), sf::Color(34, 22, 62, 235));
-    // đường sáng lấp lánh chạy ngang dưới thanh
-    float p = fmod(g->t * 0.25f, 1.0f);
-    sf::Color c1(70, 200, 255), c2(220, 90, 255);
-    sf::Color a = tronMau(c1, c2, 0.5f + 0.5f * sin(p * 2 * PI));
-    sf::Color b = tronMau(c2, c1, 0.5f + 0.5f * sin(p * 2 * PI));
-    veGradient(0, CAO_THANH_TREN - 3, (float)RONG, 3, a, b, a, b);
+    // Thanh điều hướng kính mờ kiểu web
+    veHopBo(0, 0, (float)RONG, CAO_NAV, 0, sf::Color(12, 16, 26, 232));
+    veGradient(0, CAO_NAV - 2, (float)RONG, 2,
+               sf::Color(245, 166, 35, 190), sf::Color(255, 107, 107, 120),
+               sf::Color(96, 165, 250, 90), sf::Color(245, 166, 35, 190));
 
-    // logo: đĩa tròn nhịp đập
-    float nhip = 1 + 0.06f * sin(g->t * 3);
-    veTron(34, CAO_THANH_TREN / 2, 15 * nhip, sf::Color(255, 170, 70), sf::Color(255, 230, 160), 2);
-    veTron(34, CAO_THANH_TREN / 2, 6 * nhip, sf::Color(255, 240, 200));
-    string ten = "QUẢN LÝ NHÀ HÀNG";
-    veChu(g->fontNut, sf::String::fromUtf8(ten.begin(), ten.end()), 20, 60, 15, sf::Color::White, true);
+    // Badge logo vàng hổ phách
+    veHopBo(26, 11, 40, 40, 12, sf::Color(245, 166, 35, 32), sf::Color(245, 166, 35, 130), 1.2f);
+    veLogoCloche(46, 32, 22, MAU_ACCENT);
 
+    veChu(g->fontNut, sfU8("BISTRO MANAGER"), 18, 78, 12, MAU_TEXT, true);
+    veChu(g->fontNut, sfU8("Hệ thống quản lý nhà hàng chuyên nghiệp"), 11, 78, 36, MAU_MUTED);
+
+    // Đồng hồ & pill vai trò góc phải
     string gio = ngayGioHienTai();
-    sf::String sg = sf::String::fromUtf8(gio.begin(), gio.end());
-    float w = doRong(g->fontNut, sg, 16);
-    veChu(g->fontNut, sg, 16, RONG - w - 24, 18, sf::Color(190, 200, 230));
+    float wClock = vePill(RONG - 165, 18, gio, MAU_TEXT, sf::Color(255, 255, 255, 14), 13, false, 1.0f, 13, 26);
+    if (!rolePill.empty())
+    {
+        sf::Color mc = mauTrangThai(rolePill);
+        float wp = doRong(g->fontNut, sfU8(rolePill), 12, true) + 24;
+        vePill(RONG - 165 - wp - 10, 18, rolePill, mc, doTrong(mc, 0.16f), 12, true, 1.0f, 12, 26);
+    }
+    (void)wClock;
 
-    // Tiêu đề màn hình + gạch chân chạy ra
+    // Dải tiêu đề màn hình bên dưới navbar
     if (!g->tieuDeMan.empty())
     {
-        float a2 = easeOut(g->tMo / 0.35f);
-        sf::String s = catChoVua(g->fontNut, chuHienThi(g->tieuDeMan, g->fontNut, true), 22, RONG - 60.0f);
-        float rong = veChu(g->fontNut, s, 22, 30 + (1 - a2) * -20, 70, doTrong(sf::Color(255, 255, 255), a2), true);
-        veGradient(30, 104, rong * easeOut(g->tMo / 0.6f), 3, sf::Color(70, 200, 255), sf::Color(220, 90, 255),
-                   sf::Color(70, 200, 255), sf::Color(220, 90, 255));
+        float a = easeOut(g->tMo / 0.35f);
+        sf::String s = catChoVua(g->fontNut, chuHienThi(g->tieuDeMan, g->fontNut, true), 23, RONG - 400.0f, true);
+        float rw = veChu(g->fontNut, s, 23, 30 + (1 - a) * -14, 78, doTrong(MAU_TEXT, a), true);
+        veGradient(30, 111, min(rw, 260.0f) * easeOut(g->tMo / 0.55f), 3,
+                   MAU_ACCENT, MAU_ACCENT_2, MAU_ACCENT, MAU_ACCENT_2);
     }
 }
-
-// Khung nội dung (chữ do cout in ra), có cuộn mượt + thanh cuộn
-void veNoiDung(float x, float y, float w, float h, sf::Color mauVien)
-{
-    dungLaiDong();
-    float a = easeOut(g->tMo / 0.3f);
-    y += (1 - a) * 18;                     // trượt lên khi mới mở
-    x += sin(g->lac * 60) * g->lac * 18;   // rung ngang khi có lỗi
-
-    veHopBo(x + 3, y + 6, w, h, 16, sf::Color(0, 0, 0, (uint8_t)(70 * a)));
-    veHopBo(x, y, w, h, 16, sf::Color(14, 14, 34, (uint8_t)(200 * a)), doTrong(mauVien, a), 1.5f);
-
-    float dem = 16;
-    int soDongVua = max(1, (int)((h - 2 * dem) / g->caoDong));
-    float cuonToiDa = (float)max(0, (int)g->dong.size() - soDongVua);
-    g->cuonDich = kep(g->cuonDich, 0, cuonToiDa);
-    g->cuon += (g->cuonDich - g->cuon) * min(1.0f, g->dt * 14);
-    if (fabs(g->cuon - g->cuonDich) < 0.01f) g->cuon = g->cuonDich;
-
-    int dau = (int)std::floor(g->cuon);
-    float phanLe = g->cuon - dau;
-    int soKyTuToiDa = (int)((w - 2 * dem - 10) / g->rongKyTu);
-    for (int i = 0; i <= soDongVua; i++)
-    {
-        int k = dau + i;
-        if (k < 0 || k >= (int)g->dong.size()) continue;
-        float yy = y + dem + (i - phanLe) * g->caoDong;
-        if (yy < y + dem - 2 || yy + g->caoDong > y + h - dem + 4) continue;
-        sf::String s = g->dong[k].chu;
-        if ((int)s.getSize() > soKyTuToiDa && soKyTuToiDa > 1)
-            s = s.substring(0, soKyTuToiDa - 1) + sf::String(L"…");
-        veChu(g->fontChu, s, CO_CHU_NOI_DUNG, x + dem, yy, doTrong(g->dong[k].mau, a));
-    }
-
-    if (cuonToiDa > 0) // thanh cuộn
-    {
-        float rayH = h - 24;
-        float conH = max(30.0f, rayH * soDongVua / (float)g->dong.size());
-        float conY = y + 12 + (rayH - conH) * (g->cuon / cuonToiDa);
-        veHopBo(x + w - 10, y + 12, 4, rayH, 2, sf::Color(255, 255, 255, 25));
-        veHopBo(x + w - 11, conY, 6, conH, 3, sf::Color(140, 170, 255, 170));
-    }
-}
-
-void cuonNoiDung(float soDong) { g->cuonDich -= soDong; }
 
 void veHieuUng()
 {
@@ -1218,10 +2177,9 @@ void veHieuUng()
     {
         VongSong &v = g->vong[i];
         v.t += g->dt;
-        float p = v.t / 0.5f;
+        float p = v.t / 0.45f;
         if (p >= 1) { g->vong.erase(g->vong.begin() + i); continue; }
-        float r = 8 + 90 * easeOut(p);
-        veTron(v.x, v.y, r, sf::Color::Transparent, doTrong(v.mau, 1 - p), 3 * (1 - p) + 1);
+        veTron(v.x, v.y, 10 + 75 * easeOut(p), sf::Color::Transparent, doTrong(v.mau, 1 - p), 2.5f * (1 - p) + 0.8f);
         i++;
     }
     for (size_t i = 0; i < g->hat.size();)
@@ -1229,8 +2187,8 @@ void veHieuUng()
         HatNo &h = g->hat[i];
         h.song -= g->dt;
         if (h.song <= 0) { g->hat.erase(g->hat.begin() + i); continue; }
-        h.vx *= (1 - 2.5f * g->dt);
-        h.vy = h.vy * (1 - 2.5f * g->dt) + 260 * g->dt; // trọng lực nhẹ
+        h.vx *= (1 - 2.6f * g->dt);
+        h.vy = h.vy * (1 - 2.6f * g->dt) + 240 * g->dt;
         h.x += h.vx * g->dt;
         h.y += h.vy * g->dt;
         float p = h.song / h.tuoiTho;
@@ -1239,112 +2197,873 @@ void veHieuUng()
     }
 }
 
+void cuonNoiDung(float deltaPx) { g->cuonDich -= deltaPx; }
+
 // ============================================================
-// 9. NÚT BẤM
+// 9. VẼ CÁC LOẠI THẺ WEB ĐẸP TRONG KHUNG NỘI DUNG
+// ============================================================
+
+// 9.1. Lưới thẻ thực đơn (Dish Card Grid) — đẹp như web đặt món thật
+float veLuoiThucDon(float x, float y, float w, float yBottom, float scrollY, float a, const vector<string> &chips)
+{
+    float yy = y - scrollY;
+
+    // Thanh header lọc nhỏ gọn
+    float cx = x;
+    if (!g->parsed.tieuDe.empty())
+    {
+        float wt = veChu(g->fontNut, sfU8(g->parsed.tieuDe), 15, cx, yy + 4, MAU_MUTED, true);
+        cx += wt + 14;
+    }
+    for (const string &ch : chips)
+    {
+        sf::Color mc = coChua(ch, "Nhóm") ? MAU_ACCENT : (coChua(ch, "Trang") ? MAU_INFO : MAU_SUCCESS);
+        cx += vePill(cx, yy, ch, mc, doTrong(mc, 0.14f), 12, true, a, 12, 26) + 8;
+    }
+    yy += 40;
+
+    int cols = (w >= 900) ? 3 : 2;
+    float gap = 16.0f;
+    float cardW = (w - gap * (cols - 1)) / cols;
+    float cardH = 168.0f;
+
+    const auto &ds = g->parsed.dsMon;
+    for (size_t i = 0; i < ds.size(); i++)
+    {
+        int col = (int)i % cols;
+        int row = (int)i / cols;
+        float cardX = x + col * (cardW + gap);
+        float cardY = yy + row * (cardH + gap);
+
+        const TheMon &m = ds[i];
+        sf::Color mauCat = mauNhomMon(m.nhom);
+        bool hover = g->chuotX >= cardX && g->chuotX <= cardX + cardW &&
+                     g->chuotY >= cardY && g->chuotY <= cardY + cardH &&
+                     g->chuotY >= Y_NOI_DUNG && g->chuotY <= yBottom;
+        float lift = hover ? -3.0f : 0.0f;
+        float cY = cardY + lift;
+
+        // Nền card kính mờ + vạch màu danh mục phía trên
+        veTheKinh(cardX, cY, cardW, cardH, 16,
+                  hover ? MAU_CARD_ALT : MAU_CARD,
+                  hover ? doTrong(mauCat, 0.65f) : MAU_BORDER,
+                  a, true, mauCat);
+
+        // Vùng minh họa vector bên trái
+        float iconCX = cardX + 42;
+        float iconCY = cY + 46;
+        veTron(iconCX, iconCY, 26, doTrong(mauCat, 0.15f * a), doTrong(mauCat, 0.45f * a), 1.3f);
+        veIcon(iconNhomMon(m.nhom), iconCX, iconCY, 16, mauCat, a);
+
+        // Huy hiệu số thứ tự (#1) + Mã món (A001) + Nhóm món
+        float topX = cardX + 80;
+        topX += vePill(topX, cY + 18, "#" + m.stt, MAU_TEXT, sf::Color(255, 255, 255, 22), 11, true, a, 8, 20) + 6;
+        topX += vePill(topX, cY + 18, m.ma, MAU_INFO, doTrong(MAU_INFO, 0.14f), 11, true, a, 8, 20);
+
+        veChu(g->fontNut, sfU8(m.nhom), 12, cardX + 80, cY + 44, doTrong(mauCat, 0.95f * a), true);
+
+        // Tên món nổi bật (tối đa 2 dòng)
+        vector<sf::String> tenDong = ngatDongChoVua(g->fontNut, chuHienThi(m.ten, g->fontNut, true), 18, cardW - 36, 2, true);
+        float ty = cY + 76;
+        for (const sf::String &td : tenDong)
+        {
+            veChu(g->fontNut, td, 18, cardX + 18, ty, doTrong(MAU_TEXT, a), true);
+            ty += 22;
+        }
+
+        // Đường kẻ mỏng ngăn chân thẻ
+        veHopBo(cardX + 18, cY + cardH - 46, cardW - 36, 1, 0, sf::Color(255, 255, 255, (uint8_t)(18 * a)));
+
+        // Giá tiền màu vàng hổ phách lớn nổi bật
+        string giaGon = m.gia;
+        veChu(g->fontNut, sfU8(giaGon), 18, cardX + 18, cY + cardH - 36, doTrong(MAU_ACCENT, a), true);
+
+        // Trạng thái tồn kho góc phải
+        sf::Color mcStock = MAU_SUCCESS;
+        string nhanStock = m.conLaiText;
+        if (coChua(m.trangThai, "Ngừng")) { mcStock = MAU_MUTED; nhanStock = "Ngừng KD"; }
+        else if (coChua(m.trangThai, "Tạm hết") || m.soLuong == 0) { mcStock = MAU_DANGER; nhanStock = "Hết hàng"; }
+        else if (m.soLuong <= 5) { mcStock = MAU_WARNING; }
+
+        sf::String ss = chuHienThi(nhanStock, g->fontNut, true);
+        float ws = doRong(g->fontNut, ss, 11, true) + 18;
+        vePill(cardX + cardW - ws - 14, cY + cardH - 36, nhanStock, mcStock, doTrong(mcStock, 0.16f), 11, true, a, 9, 22);
+    }
+
+    int rows = ((int)ds.size() + cols - 1) / cols;
+    return 40 + rows * (cardH + gap);
+}
+
+// 9.2. Vẽ bảng hóa đơn / giỏ hàng dạng Receipt Card
+float veBangHoaDon(float x, float y, float w, const string &tieuDe,
+                   const vector<DongHoaDon> &ds, const string &tongTien, float a, float minH = 0)
+{
+    float headH = 44.0f;
+    float rowH = 38.0f;
+    float colHeaderH = 28.0f;
+    float bodyH = ds.empty() ? 58.0f : (colHeaderH + ds.size() * rowH);
+    float footH = tongTien.empty() ? 16.0f : 58.0f;
+    float h = max(minH, headH + bodyH + footH);
+
+    veTheKinh(x, y, w, h, 16, MAU_CARD, MAU_BORDER, a, true, MAU_ACCENT);
+
+    // Header
+    veIcon(IC_GIO_HANG, x + 28, y + 24, 11, MAU_ACCENT, a);
+    veChu(g->fontNut, sfU8(tieuDe.empty() ? "CHI TIẾT MÓN" : tieuDe), 15, x + 48, y + 14, doTrong(MAU_TEXT, a), true);
+    veHopBo(x + 16, y + headH, w - 32, 1, 0, sf::Color(255, 255, 255, (uint8_t)(20 * a)));
+
+    float cy = y + headH + 6;
+    if (ds.empty())
+    {
+        sf::String tr = sfU8("Chưa có món nào được chọn");
+        float wt = doRong(g->fontNut, tr, 14);
+        veChu(g->fontNut, tr, 14, x + (w - wt) / 2, cy + 16, doTrong(MAU_MUTED, a));
+    }
+    else
+    {
+        // Header cột
+        veChu(g->fontNut, sfU8("MÓN"), 11, x + 20, cy + 4, doTrong(MAU_MUTED, a), true);
+        veChu(g->fontNut, sfU8("SL × ĐƠN GIÁ"), 11, x + w * 0.56f, cy + 4, doTrong(MAU_MUTED, a), true);
+        sf::String hTT = sfU8("THÀNH TIỀN");
+        veChu(g->fontNut, hTT, 11, x + w - 20 - doRong(g->fontNut, hTT, 11, true), cy + 4, doTrong(MAU_MUTED, a), true);
+        cy += colHeaderH;
+
+        for (size_t i = 0; i < ds.size(); i++)
+        {
+            if (i % 2 == 0)
+                veHopBo(x + 12, cy, w - 24, rowH - 2, 8, sf::Color(255, 255, 255, (uint8_t)(9 * a)));
+            const DongHoaDon &hd = ds[i];
+            vePill(x + 18, cy + 8, hd.stt, MAU_ACCENT, doTrong(MAU_ACCENT, 0.14f), 11, true, a, 7, 20);
+            sf::String ten = catChoVua(g->fontNut, chuHienThi(hd.ten, g->fontNut, true), 14, max(60.0f, w * 0.56f - 62.0f), true);
+            veChu(g->fontNut, ten, 14, x + 50, cy + 9, doTrong(MAU_TEXT, a), true);
+            veChu(g->fontChu, sfU8(hd.chiTiet), 13, x + w * 0.56f, cy + 10, doTrong(MAU_MUTED, a));
+            sf::String tt = sfU8(hd.thanhTien);
+            veChu(g->fontNut, tt, 14, x + w - 20 - doRong(g->fontNut, tt, 14, true), cy + 9, doTrong(MAU_TEXT, a), true);
+            cy += rowH;
+        }
+    }
+
+    if (!tongTien.empty())
+    {
+        float fy = y + h - footH;
+        veHopBo(x + 16, fy + 4, w - 32, footH - 16, 12,
+                doTrong(MAU_ACCENT, 0.14f * a), doTrong(MAU_ACCENT, 0.45f * a), 1.2f);
+        veChu(g->fontNut, sfU8("TỔNG THANH TOÁN"), 13, x + 30, fy + 18, doTrong(MAU_TEXT, a), true);
+        sf::String st = sfU8(tongTien);
+        veChu(g->fontNut, st, 20, x + w - 30 - doRong(g->fontNut, st, 20, true), fy + 13, doTrong(MAU_ACCENT, a), true);
+    }
+    return h;
+}
+
+// 9.3. Vẽ thẻ Key-Value (đơn hàng, thông tin giao hàng, khách hàng, nhân viên, món ăn, giao dịch)
+float veTheTruong(float x, float y, float w, const string &tieuDe, const string &nhanPhu,
+                  const vector<CapThongTin> &truong, LoaiIcon icon, sf::Color accent, float a, float minH = 0)
+{
+    float headH = 48.0f;
+    float rowH = 34.0f;
+    float h = max(minH, headH + truong.size() * rowH + 18.0f);
+
+    veTheKinh(x, y, w, h, 16, MAU_CARD, MAU_BORDER, a, true, accent);
+
+    veTron(x + 28, y + 25, 13, doTrong(accent, 0.18f * a));
+    veIcon(icon, x + 28, y + 25, 9, accent, a);
+    veChu(g->fontNut, sfU8(tieuDe.empty() ? "THÔNG TIN CHI TIẾT" : tieuDe), 15, x + 50, y + 15, doTrong(MAU_TEXT, a), true);
+
+    if (!nhanPhu.empty())
+    {
+        sf::Color mc = mauTrangThai(nhanPhu);
+        sf::String sp = sfU8(nhanPhu);
+        float wp = doRong(g->fontNut, sp, 11, true) + 20;
+        vePill(x + w - wp - 16, y + 14, nhanPhu, mc, doTrong(mc, 0.18f), 11, true, a, 10, 22);
+    }
+    veHopBo(x + 16, y + headH, w - 32, 1, 0, sf::Color(255, 255, 255, (uint8_t)(20 * a)));
+
+    float cy = y + headH + 10;
+    float labelW = min(150.0f, w * 0.34f);
+    for (size_t i = 0; i < truong.size(); i++)
+    {
+        const CapThongTin &ct = truong[i];
+        bool laLyDo = coChua(ct.nhan, "Lý do");
+        if (laLyDo)
+            veHopBo(x + 14, cy - 2, w - 28, rowH - 2, 8, doTrong(MAU_DANGER, 0.14f * a), doTrong(MAU_DANGER, 0.4f * a), 1.0f);
+        else if (i % 2 == 0)
+            veHopBo(x + 14, cy - 2, w - 28, rowH - 2, 8, sf::Color(255, 255, 255, (uint8_t)(7 * a)));
+
+        veChu(g->fontNut, sfU8(ct.nhan), 13, x + 22, cy + 5, doTrong(laLyDo ? MAU_DANGER : MAU_MUTED, a), laLyDo);
+
+        bool laTrangThai = coChua(ct.nhan, "Trạng thái") || coChua(ct.nhan, "Vai trò") ||
+                           coChua(ct.nhan, "Loại") || coChua(ct.nhan, "Khóa") ||
+                           coChua(ct.giaTri, "đang khóa") || coChua(ct.giaTri, "bình thường");
+        if (laTrangThai && !ct.giaTri.empty())
+        {
+            sf::Color mc = mauTrangThai(ct.giaTri);
+            string sach = lamSachUTF8(ct.giaTri, true);
+            vePill(x + 22 + labelW, cy + 3, sach, mc, doTrong(mc, 0.16f), 12, true, a, 10, 22);
+        }
+        else
+        {
+            sf::Color mv = (coChua(ct.nhan, "Giá") || coChua(ct.nhan, "Số tiền")) ? MAU_ACCENT : MAU_TEXT;
+            sf::String sv = catChoVua(g->fontNut, chuHienThi(ct.giaTri, g->fontNut, true), 14, w - labelW - 46, true);
+            veChu(g->fontNut, sv, 14, x + 22 + labelW, cy + 4, doTrong(mv, a), mv == MAU_ACCENT || coChua(ct.nhan, "Mã"));
+        }
+        cy += rowH;
+    }
+    return h;
+}
+
+// 9.4. Vẽ lưới thẻ hồ sơ nhân viên
+float veLuoiHoSo(float x, float y, float w, float scrollY, float a)
+{
+    float yy = y - scrollY;
+    float cx = x;
+    for (const string &ch : g->parsed.chips)
+        cx += vePill(cx, yy, ch, MAU_INFO, doTrong(MAU_INFO, 0.16f), 12, true, a, 12, 24) + 8;
+    if (!g->parsed.chips.empty()) yy += 36;
+
+    int cols = (w >= 860) ? 2 : 1;
+    float gap = 16.0f;
+    float cardW = (w - gap * (cols - 1)) / cols;
+    float cardH = 164.0f;
+
+    const auto &ds = g->parsed.dsHoSo;
+    for (size_t i = 0; i < ds.size(); i++)
+    {
+        float cardX = x + ((int)i % cols) * (cardW + gap);
+        float cardY = yy + ((int)i / cols) * (cardH + gap);
+        const TheHoSo &hs = ds[i];
+
+        string hoTen, vaiTro, sdt, diaChi, taiKhoan, khoa;
+        for (const auto &t : hs.truong)
+        {
+            if (t.nhan == "Họ tên") hoTen = t.giaTri;
+            else if (t.nhan == "Vai trò") vaiTro = t.giaTri;
+            else if (t.nhan == "SĐT") sdt = t.giaTri;
+            else if (t.nhan == "Địa chỉ") diaChi = t.giaTri;
+            else if (t.nhan == "Tài khoản") taiKhoan = t.giaTri;
+            else if (coChua(t.nhan, "Khóa")) khoa = t.giaTri;
+        }
+        sf::Color mcRole = mauTrangThai(vaiTro);
+        veTheKinh(cardX, cardY, cardW, cardH, 16, MAU_CARD, MAU_BORDER, a, true, mcRole);
+
+        // Avatar tròn với chữ cái đầu
+        veTron(cardX + 40, cardY + 46, 24, doTrong(mcRole, 0.22f * a), doTrong(mcRole, 0.65f * a), 1.4f);
+        sf::String ini = sfU8(layChuCaiDau(hoTen));
+        float wi = doRong(g->fontNut, ini, 16, true);
+        veChu(g->fontNut, ini, 16, cardX + 40 - wi / 2, cardY + 35, doTrong(mcRole, a), true);
+
+        veChu(g->fontNut, catChoVua(g->fontNut, sfU8(hoTen), 17, cardW - 210, true), 17, cardX + 76, cardY + 22, doTrong(MAU_TEXT, a), true);
+        float bx = cardX + 76;
+        bx += vePill(bx, cardY + 48, hs.ma, MAU_INFO, doTrong(MAU_INFO, 0.14f), 11, true, a, 8, 20) + 6;
+        if (!vaiTro.empty())
+            bx += vePill(bx, cardY + 48, vaiTro, mcRole, doTrong(mcRole, 0.16f), 11, true, a, 9, 20) + 6;
+        if (coChua(khoa, "Đang khóa"))
+            vePill(cardX + cardW - 96, cardY + 22, "Đang khóa", MAU_DANGER, doTrong(MAU_DANGER, 0.18f), 11, true, a, 8, 20);
+
+        veHopBo(cardX + 18, cardY + 80, cardW - 36, 1, 0, sf::Color(255, 255, 255, (uint8_t)(18 * a)));
+        veChu(g->fontNut, sfU8("SĐT: " + sdt), 13, cardX + 20, cardY + 92, doTrong(MAU_MUTED, a));
+        veChu(g->fontNut, catChoVua(g->fontNut, sfU8("Địa chỉ: " + diaChi), 13, cardW - 40), 13, cardX + 20, cardY + 114, doTrong(MAU_MUTED, a));
+        veChu(g->fontNut, catChoVua(g->fontNut, sfU8("TK: " + taiKhoan), 12, cardW - 40), 12, cardX + 20, cardY + 136, doTrong(MAU_INFO, 0.9f * a));
+    }
+
+    int rows = ((int)ds.size() + cols - 1) / cols;
+    return (g->parsed.chips.empty() ? 0 : 36) + rows * (cardH + gap);
+}
+
+// 9.5. Vẽ Dashboard Thống kê / Báo cáo tài chính (KPI tiles + Biểu đồ thanh ngang)
+float veThongKe(float x, float y, float w, float scrollY, float a)
+{
+    float yy = y - scrollY;
+    float cx = x;
+    for (const string &ch : g->parsed.chips)
+        cx += vePill(cx, yy, ch, MAU_ACCENT, doTrong(MAU_ACCENT, 0.15f), 12, true, a, 12, 26) + 8;
+    if (!g->parsed.chips.empty()) yy += 38;
+
+    // Lưới KPI cards
+    const auto &kpis = g->parsed.kpis;
+    int cols = (int)min((size_t)4, max((size_t)2, kpis.size()));
+    if (kpis.size() == 3) cols = 3;
+    float gap = 14.0f;
+    float kw = (w - gap * (cols - 1)) / cols;
+    float kh = 98.0f;
+
+    for (size_t i = 0; i < kpis.size(); i++)
+    {
+        float kx = x + ((int)i % cols) * (kw + gap);
+        float ky = yy + ((int)i / cols) * (kh + gap);
+        const MucKPI &k = kpis[i];
+        veTheKinh(kx, ky, kw, kh, 16, MAU_CARD, doTrong(k.mau, 0.35f), a, true, k.mau);
+        veTron(kx + kw - 30, ky + 32, 16, doTrong(k.mau, 0.16f * a));
+        veIcon(k.icon, kx + kw - 30, ky + 32, 10, k.mau, a);
+        veChu(g->fontNut, sfU8(k.nhan), 12, kx + 18, ky + 18, doTrong(MAU_MUTED, a), true);
+        sf::String gv = catChoVua(g->fontNut, sfU8(k.giaTri), 21, kw - 36, true);
+        veChu(g->fontNut, gv, 21, kx + 18, ky + 48, doTrong(k.mau == MAU_PURPLE ? MAU_TEXT : k.mau, a), true);
+    }
+    int kRows = ((int)kpis.size() + cols - 1) / cols;
+    yy += kRows * (kh + gap) + 6;
+
+    // Biểu đồ thanh ngang + thẻ cần nhập hàng
+    bool coBieuDo = !g->parsed.bieuDo.empty();
+    bool coCanhBao = !g->parsed.dsCanhBao.empty();
+    if (coBieuDo && coCanhBao)
+    {
+        float w1 = w * 0.52f, w2 = w - w1 - 16.0f;
+        float hChart = 56.0f + g->parsed.bieuDo.size() * 44.0f;
+        float hAlert = 56.0f + g->parsed.dsCanhBao.size() * 34.0f;
+        float hMax = max(hChart, hAlert);
+
+        // Chart card
+        veTheKinh(x, yy, w1, hMax, 16, MAU_CARD, MAU_BORDER, a, true, MAU_INFO);
+        veChu(g->fontNut, sfU8(g->parsed.tieuDeBieuDo), 15, x + 20, yy + 15, doTrong(MAU_TEXT, a), true);
+        double maxV = 1.0;
+        for (const auto &b : g->parsed.bieuDo) maxV = max(maxV, b.giaTriSo);
+        float by = yy + 52;
+        for (const auto &b : g->parsed.bieuDo)
+        {
+            veChu(g->fontNut, sfU8(b.ten), 13, x + 20, by, doTrong(MAU_TEXT, a));
+            sf::String hv = sfU8(b.giaTriHien);
+            veChu(g->fontNut, hv, 13, x + w1 - 20 - doRong(g->fontNut, hv, 13, true), by, doTrong(b.mau, a), true);
+            float trackW = w1 - 40;
+            veHopBo(x + 20, by + 22, trackW, 9, 4.5f, sf::Color(255, 255, 255, (uint8_t)(16 * a)));
+            float prog = easeOut(g->tMo / 0.7f);
+            float fillW = max(8.0f, trackW * (float)(b.giaTriSo / maxV) * prog);
+            veHopBo(x + 20, by + 22, fillW, 9, 4.5f, doTrong(b.mau, a));
+            by += 44;
+        }
+
+        // Restock alert card
+        float ax = x + w1 + 16.0f;
+        veTheKinh(ax, yy, w2, hMax, 16, MAU_CARD, doTrong(MAU_WARNING, 0.35f), a, true, MAU_WARNING);
+        veIcon(IC_CANH_BAO, ax + 26, yy + 24, 10, MAU_WARNING, a);
+        veChu(g->fontNut, catChoVua(g->fontNut, sfU8(g->parsed.tieuDeCanhBao), 14, w2 - 58, true), 14, ax + 44, yy + 15, doTrong(MAU_WARNING, a), true);
+        float ay = yy + 50;
+        for (const string &cb : g->parsed.dsCanhBao)
+        {
+            sf::Color mc = coChua(cb, "HẾT") ? MAU_DANGER : MAU_WARNING;
+            string gon = lamSachUTF8(cb, true);
+            if (gon.rfind("•", 0) == 0) gon = catKhoangTrang(gon.substr(3));
+            veHopBo(ax + 16, ay, w2 - 32, 28, 8, doTrong(mc, 0.1f * a));
+            veChu(g->fontNut, catChoVua(g->fontNut, sfU8(gon), 12, w2 - 52), 12, ax + 26, ay + 6, doTrong(MAU_TEXT, a));
+            ay += 34;
+        }
+        yy += hMax + 14;
+    }
+    else if (coBieuDo)
+    {
+        float hChart = 56.0f + g->parsed.bieuDo.size() * 44.0f;
+        veTheKinh(x, yy, w, hChart, 16, MAU_CARD, MAU_BORDER, a, true, MAU_INFO);
+        veChu(g->fontNut, sfU8(g->parsed.tieuDeBieuDo), 15, x + 20, yy + 15, doTrong(MAU_TEXT, a), true);
+        double maxV = 1.0;
+        for (const auto &b : g->parsed.bieuDo) maxV = max(maxV, b.giaTriSo);
+        float by = yy + 52;
+        for (const auto &b : g->parsed.bieuDo)
+        {
+            veChu(g->fontNut, sfU8(b.ten), 13, x + 20, by, doTrong(MAU_TEXT, a));
+            sf::String hv = sfU8(b.giaTriHien);
+            veChu(g->fontNut, hv, 13, x + w - 20 - doRong(g->fontNut, hv, 13, true), by, doTrong(b.mau, a), true);
+            float trackW = w - 40;
+            veHopBo(x + 20, by + 22, trackW, 9, 4.5f, sf::Color(255, 255, 255, (uint8_t)(16 * a)));
+            float prog = easeOut(g->tMo / 0.7f);
+            float fillW = max(8.0f, trackW * (float)(b.giaTriSo / maxV) * prog);
+            veHopBo(x + 20, by + 22, fillW, 9, 4.5f, doTrong(b.mau, a));
+            by += 44;
+        }
+        yy += hChart + 14;
+    }
+    return (yy + scrollY) - y;
+}
+
+// 9.6. Vẽ Timeline Nhật ký hoạt động
+float veNhatKy(float x, float y, float w, float scrollY, float a)
+{
+    const auto &logs = g->parsed.logs;
+    float headH = 44.0f, rowH = 38.0f;
+    float h = max(120.0f, headH + max((size_t)1, logs.size()) * rowH + 16.0f);
+    float yy = y - scrollY;
+
+    veTheKinh(x, yy, w, h, 16, MAU_CARD, MAU_BORDER, a, true, MAU_PURPLE);
+    veIcon(IC_NHAT_KY, x + 28, yy + 24, 10, MAU_PURPLE, a);
+    veChu(g->fontNut, sfU8("NHẬT KÝ HOẠT ĐỘNG HỆ THỐNG"), 14, x + 48, yy + 14, doTrong(MAU_TEXT, a), true);
+    vePill(x + w - 120, yy + 12, to_string(logs.size()) + " sự kiện", MAU_PURPLE, doTrong(MAU_PURPLE, 0.16f), 11, true, a, 10, 22);
+    veHopBo(x + 16, yy + headH, w - 32, 1, 0, sf::Color(255, 255, 255, (uint8_t)(20 * a)));
+
+    float cy = yy + headH + 8;
+    if (logs.empty())
+    {
+        veChu(g->fontNut, sfU8("Chưa có hoạt động nào được ghi lại."), 14, x + 24, cy + 16, doTrong(MAU_MUTED, a));
+    }
+    else
+    {
+        for (size_t i = 0; i < logs.size(); i++)
+        {
+            const DongLog &l = logs[i];
+            if (i % 2 == 0)
+                veHopBo(x + 12, cy, w - 24, rowH - 4, 8, sf::Color(255, 255, 255, (uint8_t)(7 * a)));
+
+            sf::Color mc = MAU_INFO;
+            if (l.loai == "DANG_NHAP") mc = MAU_SUCCESS;
+            else if (l.loai == "DANG_NHAP_SAI" || l.loai == "LOI") mc = MAU_DANGER;
+            else if (l.loai == "DON_HANG") mc = MAU_ACCENT;
+
+            veChu(g->fontChu, sfU8(l.thoiGian), 12, x + 22, cy + 10, doTrong(MAU_MUTED, a));
+            vePill(x + 168, cy + 7, l.loai, mc, doTrong(mc, 0.16f), 11, true, a, 9, 21);
+            veChu(g->fontNut, catChoVua(g->fontNut, chuHienThi(l.noiDung, g->fontNut, true), 13, w - 332),
+                  13, x + 308, cy + 9, doTrong(MAU_TEXT, a));
+            cy += rowH;
+        }
+    }
+    return h;
+}
+
+// 9.7. Vẽ Hộp thông báo (Modal Card)
+float veThongBao(float x, float y, float w, float hVung, float a)
+{
+    sf::Color mc = MAU_INFO;
+    LoaiIcon ic = IC_THONG_TIN;
+    string tag = "THÔNG BÁO";
+    if (g->parsed.mucDoTB == 1) { mc = MAU_SUCCESS; ic = IC_XAC_NHAN; tag = "THÀNH CÔNG"; }
+    else if (g->parsed.mucDoTB == 2) { mc = MAU_WARNING; ic = IC_CANH_BAO; tag = "LƯU Ý"; }
+    else if (g->parsed.mucDoTB == 3) { mc = MAU_DANGER; ic = IC_TU_CHOI; tag = "CÓ LỖI XẢY RA"; }
+
+    float cardW = min(680.0f, w);
+    float cardH = 156.0f + g->parsed.dongTB.size() * 26.0f;
+    float cx = x + (w - cardW) / 2;
+    float cy = y + max(10.0f, (hVung - cardH) / 2 - 10);
+
+    veTheKinh(cx, cy, cardW, cardH, 20, MAU_CARD, doTrong(mc, 0.45f), a, true, mc);
+    veTron(cx + cardW / 2, cy + 54, 28, doTrong(mc, 0.16f * a), doTrong(mc, 0.55f * a), 1.6f);
+    veIcon(ic, cx + cardW / 2, cy + 54, 15, mc, a);
+
+    float wt = doRong(g->fontNut, sfU8(tag), 12, true) + 24;
+    vePill(cx + (cardW - wt) / 2, cy + 92, tag, mc, doTrong(mc, 0.14f), 12, true, a, 12, 22);
+
+    float ty = cy + 126;
+    for (const string &d : g->parsed.dongTB)
+    {
+        sf::String sd = catChoVua(g->fontNut, sfU8(d), 15, cardW - 56);
+        float wd = doRong(g->fontNut, sd, 15);
+        veChu(g->fontNut, sd, 15, cx + (cardW - wd) / 2, ty, doTrong(MAU_TEXT, a));
+        ty += 26;
+    }
+    return cardH + 20;
+}
+
+// 9.8. Vẽ Hero Banner chào mừng / đăng nhập
+float veHeroChao(float x, float y, float w, float a)
+{
+    float cardW = min(680.0f, w);
+    float cardH = 228.0f;
+    float cx = x + (w - cardW) / 2;
+    veTheKinh(cx, y, cardW, cardH, 24, sf::Color(20, 25, 40, 232), doTrong(MAU_ACCENT, 0.35f), a, true, MAU_ACCENT);
+
+    // Huy hiệu tròn ánh kim
+    float nhip = 1.0f + 0.04f * sin(g->t * 2.5f);
+    veTron(cx + cardW / 2, y + 72, 42 * nhip, doTrong(MAU_ACCENT, 0.12f * a));
+    veTron(cx + cardW / 2, y + 72, 32, doTrong(MAU_ACCENT, 0.2f * a), doTrong(MAU_ACCENT, 0.65f * a), 1.6f);
+    veLogoCloche(cx + cardW / 2, y + 74, 30, MAU_ACCENT, a);
+
+    sf::String t1 = sfU8("HỆ THỐNG QUẢN LÝ NHÀ HÀNG");
+    float w1 = doRong(g->fontNut, t1, 26, true);
+    veChu(g->fontNut, t1, 26, cx + (cardW - w1) / 2, y + 124, doTrong(MAU_TEXT, a), true);
+
+    sf::String t2 = sfU8(g->parsed.phuDe);
+    float w2 = doRong(g->fontNut, t2, 13);
+    veChu(g->fontNut, t2, 13, cx + (cardW - w2) / 2, y + 162, doTrong(MAU_MUTED, a));
+
+    // Hàng pill tính năng (tự canh giữa chính xác)
+    string tag1 = "Thực đơn trực quan", tag2 = "Đặt món & Giỏ hàng", tag3 = "Báo cáo doanh thu";
+    float wTags = (doRong(g->fontNut, sfU8(tag1), 11, true) + 20) + 8
+                + (doRong(g->fontNut, sfU8(tag2), 11, true) + 20) + 8
+                + (doRong(g->fontNut, sfU8(tag3), 11, true) + 20);
+    float px = cx + (cardW - wTags) / 2;
+    px += vePill(px, y + 188, tag1, MAU_ACCENT, doTrong(MAU_ACCENT, 0.12f), 11, true, a, 10, 22) + 8;
+    px += vePill(px, y + 188, tag2, MAU_SUCCESS, doTrong(MAU_SUCCESS, 0.12f), 11, true, a, 10, 22) + 8;
+    vePill(px, y + 188, tag3, MAU_INFO, doTrong(MAU_INFO, 0.12f), 11, true, a, 10, 22);
+
+    return cardH;
+}
+
+// Bộ điều phối vẽ nội dung đã phân tích, có clipping SFML View + scrollbar hiện đại
+void veKhungNoiDung(float x, float y, float w, float h, sf::Color vienMacDinh)
+{
+    dungLaiNoiDung();
+    float a = easeOut(g->tMo / 0.28f);
+    float slide = (1 - a) * 14.0f;
+    float shake = sin(g->lac * 65.0f) * g->lac * 16.0f;
+    x += shake;
+
+    // Riêng Hero chào mừng & Thông báo không bọc thêm khung ngoài thừa thãi
+    if (g->parsed.kieu == ND_HERO_CHAO)
+    {
+        veHeroChao(x, y + slide, w, a);
+        g->caoNoiDung = 228.0f;
+        return;
+    }
+    if (g->parsed.kieu == ND_THONG_BAO)
+    {
+        veThongBao(x, y + slide, w, h, a);
+        g->caoNoiDung = h;
+        return;
+    }
+
+    // Thiết lập View cắt gọn trong khung nội dung [x, y, w, h]
+    sf::View viewCu = g->cuaSo->getView();
+    sf::View viewClip(rectF(x, y, w, h));
+    viewClip.setViewport(rectF(x / (float)RONG, y / (float)CAO, w / (float)RONG, h / (float)CAO));
+    g->cuaSo->setView(viewClip);
+
+    float scrollMax = max(0.0f, g->caoNoiDung - h + 10.0f);
+    g->cuonDich = kep(g->cuonDich, 0.0f, scrollMax);
+    g->cuon += (g->cuonDich - g->cuon) * min(1.0f, g->dt * 14.0f);
+    if (fabs(g->cuon - g->cuonDich) < 0.3f) g->cuon = g->cuonDich;
+
+    float drawY = y + slide;
+    float totalH = 0;
+
+    switch (g->parsed.kieu)
+    {
+    case ND_THUC_DON:
+        totalH = veLuoiThucDon(x + 2, drawY + 2, w - 16, y + h, g->cuon, a, g->parsed.chips);
+        break;
+
+    case ND_HO_SO_LIST:
+        totalH = veLuoiHoSo(x + 2, drawY + 2, w - 16, g->cuon, a);
+        break;
+
+    case ND_THONG_KE:
+        totalH = veThongKe(x + 2, drawY + 2, w - 16, g->cuon, a);
+        break;
+
+    case ND_NHAT_KY:
+        totalH = veNhatKy(x + 2, drawY + 2, w - 16, g->cuon, a);
+        break;
+
+    case ND_CHECKOUT:
+    case ND_CHI_TIET:
+    {
+        float yy = drawY - g->cuon + 2;
+        bool coTruong = !g->parsed.truong.empty();
+        bool coBang = !g->parsed.dsDongMon.empty() || !g->parsed.tongTien.empty();
+        float cw = w - 16;
+
+        if (coTruong && coBang && cw >= 860)
+        {
+            float leftW = cw * 0.42f;
+            float rightW = cw - leftW - 16.0f;
+            float hL = 48.0f + g->parsed.truong.size() * 34.0f + 18.0f;
+            float hR = 44.0f + (g->parsed.dsDongMon.empty() ? 58.0f : (28.0f + g->parsed.dsDongMon.size() * 38.0f)) + (g->parsed.tongTien.empty() ? 16.0f : 58.0f);
+            float hPair = max(hL, hR);
+            veTheTruong(x + 2, yy, leftW, g->parsed.tieuDeChiTiet, g->parsed.nhanChinh, g->parsed.truong,
+                        coChua(g->parsed.tieuDeChiTiet, "GIAO HÀNG") ? IC_HOP : IC_DON_HANG, MAU_INFO, a, hPair);
+            veBangHoaDon(x + 2 + leftW + 16.0f, yy, rightW, g->parsed.tieuDeBangMon, g->parsed.dsDongMon, g->parsed.tongTien, a, hPair);
+            totalH = hPair + 8;
+        }
+        else
+        {
+            if (coTruong)
+            {
+                LoaiIcon ic = IC_THONG_TIN;
+                sf::Color ac = MAU_INFO;
+                if (coChua(g->parsed.tieuDeChiTiet, "KHÁCH HÀNG") || coChua(g->parsed.tieuDeChiTiet, "TÀI KHOẢN"))
+                { ic = IC_KHACH_HANG; ac = MAU_SUCCESS; }
+                else if (coChua(g->parsed.tieuDeChiTiet, "NHÂN VIÊN"))
+                { ic = IC_NHAN_VIEN; ac = MAU_PURPLE; }
+                else if (coChua(g->parsed.tieuDeChiTiet, "MÓN"))
+                { ic = IC_THUC_DON; ac = MAU_ACCENT; }
+                float hl = veTheTruong(x + 2, yy, cw, g->parsed.tieuDeChiTiet, g->parsed.nhanChinh, g->parsed.truong, ic, ac, a);
+                yy += hl + 14;
+                totalH += hl + 14;
+            }
+            if (coBang)
+            {
+                float hr = veBangHoaDon(x + 2, yy, cw, g->parsed.tieuDeBangMon.empty() ? g->parsed.tieuDeChiTiet : g->parsed.tieuDeBangMon,
+                                        g->parsed.dsDongMon, g->parsed.tongTien, a);
+                yy += hr + 14;
+                totalH += hr + 14;
+            }
+        }
+
+        // Lịch sử đơn hàng (nếu có — dùng ở màn chi tiết khách hàng)
+        if (!g->parsed.lichSuDon.empty())
+        {
+            float ly = (coTruong && coBang && cw >= 860) ? (yy + totalH + 8) : yy;
+            float lh = 46.0f + g->parsed.lichSuDon.size() * 34.0f + 12.0f;
+            veTheKinh(x + 2, ly, cw, lh, 16, MAU_CARD, MAU_BORDER, a, true, MAU_PURPLE);
+            veIcon(IC_NHAT_KY, x + 28, ly + 24, 10, MAU_PURPLE, a);
+            veChu(g->fontNut, sfU8("LỊCH SỬ ĐƠN HÀNG"), 14, x + 48, ly + 14, doTrong(MAU_TEXT, a), true);
+            float ry = ly + 48;
+            for (size_t i = 0; i < g->parsed.lichSuDon.size(); i++)
+            {
+                vector<string> p = tachChuoi(g->parsed.lichSuDon[i], '|');
+                if (i % 2 == 0) veHopBo(x + 14, ry, cw - 28, 30, 8, sf::Color(255, 255, 255, (uint8_t)(8 * a)));
+                float rx = x + 22;
+                for (size_t k = 0; k < p.size(); k++)
+                {
+                    string f = catKhoangTrang(p[k]);
+                    if (k == 0) rx += vePill(rx, ry + 5, f, MAU_INFO, doTrong(MAU_INFO, 0.15f), 11, true, a, 8, 20) + 10;
+                    else if (laChuoiTien(f))
+                    {
+                        sf::String sf = sfU8(f);
+                        veChu(g->fontNut, sf, 13, x + cw - 22 - doRong(g->fontNut, sf, 13, true), ry + 7, doTrong(MAU_ACCENT, a), true);
+                    }
+                    else if (coChua(f, "Chờ") || coChua(f, "xác nhận") || coChua(f, "thanh toán") || coChua(f, "từ chối") || coChua(f, "hủy"))
+                    {
+                        sf::Color mc = mauTrangThai(f);
+                        rx += vePill(rx, ry + 5, f, mc, doTrong(mc, 0.16f), 11, true, a, 8, 20) + 10;
+                    }
+                    else
+                    {
+                        rx += veChu(g->fontNut, sfU8(f), 12, rx, ry + 7, doTrong(MAU_MUTED, a)) + 16;
+                    }
+                }
+                ry += 34;
+            }
+            totalH += lh + 16;
+        }
+        break;
+    }
+
+    default: // ND_VAN_BAN
+    {
+        float cw = w - 16;
+        float hBox = max(h - 6, 40.0f + g->parsed.dongVB.size() * g->caoDongVB);
+        veTheKinh(x + 2, drawY - g->cuon, cw, hBox, 16, MAU_CARD, vienMacDinh, a, true);
+        float ly = drawY - g->cuon + 18;
+        for (const auto &d : g->parsed.dongVB)
+        {
+            if (d.duongKe)
+                veHopBo(x + 22, ly + 8, cw - 44, 1, 0, sf::Color(255, 255, 255, (uint8_t)(22 * a)));
+            else
+                veChu(g->fontChu, d.chu, CO_CHU_NOI_DUNG, x + 22, ly, doTrong(d.mau, a));
+            ly += g->caoDongVB;
+        }
+        totalH = hBox;
+        break;
+    }
+    }
+
+    g->caoNoiDung = totalH;
+    g->cuaSo->setView(viewCu);
+
+    // Thanh cuộn mảnh hiện đại bên phải
+    if (totalH > h + 4)
+    {
+        float trackH = h - 16;
+        float thumbH = max(36.0f, trackH * (h / totalH));
+        float ratio = kep(g->cuon / max(1.0f, totalH - h + 10.0f), 0.0f, 1.0f);
+        float thumbY = y + 8 + (trackH - thumbH) * ratio;
+        veHopBo(x + w - 7, y + 8, 4, trackH, 2, sf::Color(255, 255, 255, 18));
+        veHopBo(x + w - 8, thumbY, 6, thumbH, 3, doTrong(MAU_ACCENT, 0.72f));
+    }
+}
+
+// ============================================================
+// 10. NÚT BẤM, THẺ DASHBOARD & HÀNG BẢNG DỮ LIỆU
 // ============================================================
 void chuanBiNut(Nut &n, const string &nhanGoc)
 {
     n.nhanGoc = nhanGoc;
-    string phanChu = nhanGoc;
-    size_t cham = nhanGoc.find('.');
-    if (cham != string::npos && cham > 0 && cham <= 3)
+    string phanChu = boSoThuTu(nhanGoc, n.so);
+    phanChu = lamSachUTF8(phanChu, true);
+
+    // Tách badge thông báo (vd: "Quản lý đơn hàng   2 đơn online chờ xác nhận")
+    size_t posCho = phanChu.find("đơn online chờ");
+    if (posCho != string::npos)
     {
-        string so = nhanGoc.substr(0, cham);
-        bool toanSo = true;
-        for (size_t i = 0; i < so.size(); i++)
-            if (!isdigit((unsigned char)so[i])) toanSo = false;
-        if (toanSo)
+        size_t l = posCho;
+        while (l > 0 && phanChu[l - 1] == ' ') l--;
+        while (l > 0 && isdigit((unsigned char)phanChu[l - 1])) l--;
+        n.badge = catKhoangTrang(phanChu.substr(l));
+        phanChu = catKhoangTrang(phanChu.substr(0, l));
+    }
+    else
+    {
+        // Tách "(2)" cuối dòng nếu có
+        size_t mo = phanChu.rfind('('), dong = phanChu.rfind(')');
+        if (mo != string::npos && dong == phanChu.size() - 1 && dong > mo)
         {
-            n.so = sf::String(so);
-            phanChu = nhanGoc.substr(cham + 1);
+            string trong = phanChu.substr(mo + 1, dong - mo - 1);
+            bool toanSo = !trong.empty();
+            for (char c : trong) if (!isdigit((unsigned char)c)) toanSo = false;
+            if (toanSo)
+            {
+                n.badge = trong + " chờ";
+                phanChu = catKhoangTrang(phanChu.substr(0, mo));
+            }
         }
     }
-    n.nhan = chuHienThi(catKhoangTrang(phanChu), g->fontNut, true);
 
-    string thuong = phanChu;
-    if (coChua(thuong, "Quay lại") || coChua(thuong, "Đăng xuất") || coChua(thuong, "Thoát") ||
-        coChua(thuong, "Không") || coChua(thuong, "Hủy"))
+    // Kiểm tra hàng bảng dữ liệu (có dấu '|')
+    if (phanChu.find('|') != string::npos)
+    {
+        vector<string> p = tachChuoi(phanChu, '|');
+        for (const string &f : p)
+        {
+            string sf = catKhoangTrang(f);
+            if (!sf.empty()) n.cot.push_back(sf);
+        }
+        if (n.cot.size() >= 2)
+            n.laHangBang = true;
+    }
+
+    n.tieuDeSach = phanChu;
+    n.icon = doanIconTuChu(phanChu);
+
+    if (coChua(phanChu, "Quay lại") || coChua(phanChu, "Đăng xuất") || coChua(phanChu, "Thoát") ||
+        phanChu == "Không" || coChua(phanChu, "Hủy bỏ") || coChua(phanChu, "Từ chối") || coChua(phanChu, "Xóa món"))
         n.loai = NUT_NGUY_HIEM;
-    else if (coChua(thuong, "Trang sau") || coChua(thuong, "Trang trước"))
+    else if (coChua(phanChu, "Trang sau") || coChua(phanChu, "Trang trước"))
         n.loai = NUT_CHUYEN_TRANG;
-    else if ((coChua(thuong, "Có") && phanChu.size() < 16) || coChua(thuong, "Xác nhận"))
+    else if (phanChu == "Có" || coChua(phanChu, "Xác nhận") || coChua(phanChu, "Hoàn tất") ||
+             coChua(phanChu, "Tiếp tục") || coChua(phanChu, "LƯU") || coChua(phanChu, "Đăng nhập"))
         n.loai = NUT_DONG_Y;
+    else if (coChua(phanChu, "Quản lý") || coChua(phanChu, "Thêm") || coChua(phanChu, "Tạo đơn"))
+        n.loai = NUT_PRIMARY;
+    else
+        n.loai = NUT_THUONG;
 }
 
-void mauNut(LoaiNut loai, sf::Color &nen, sf::Color &sang, sf::Color &nhan)
+sf::Color mauAccentNut(LoaiNut loai)
 {
     switch (loai)
     {
-    case NUT_NGUY_HIEM:    nen = sf::Color(120, 38, 64);  sang = sf::Color(230, 70, 100);  nhan = sf::Color(255, 120, 140); break;
-    case NUT_DONG_Y:       nen = sf::Color(28, 104, 80);  sang = sf::Color(40, 190, 130);  nhan = sf::Color(110, 255, 190); break;
-    case NUT_CHUYEN_TRANG: nen = sf::Color(30, 84, 120);  sang = sf::Color(40, 160, 220);  nhan = sf::Color(110, 210, 255); break;
-    default:               nen = sf::Color(54, 50, 120);  sang = sf::Color(110, 90, 240);  nhan = sf::Color(150, 130, 255); break;
+    case NUT_NGUY_HIEM:    return MAU_DANGER;
+    case NUT_DONG_Y:       return MAU_SUCCESS;
+    case NUT_CHUYEN_TRANG: return MAU_INFO;
+    case NUT_PRIMARY:      return MAU_ACCENT;
+    default:               return MAU_PURPLE;
     }
 }
 
 void veNut(Nut &n, bool dangChon, float hienDan, float treXuatHien)
 {
-    // hoạt ảnh trượt lên + hiện dần, mỗi nút xuất hiện trễ hơn nút trước một chút
-    float a = easeOut((g->tMo - treXuatHien) / 0.35f);
+    float a = easeOut((g->tMo - treXuatHien) / 0.32f);
     if (a <= 0) return;
     a *= hienDan;
 
-    sf::Color nen, sang, nhan;
-    mauNut(n.loai, nen, sang, nhan);
+    sf::Color ac = mauAccentNut(n.loai);
+    float lift = -2.5f * n.hover + 2.0f * n.nhan_;
+    float x = n.x;
+    float y = n.y + (1 - a) * 16.0f + lift;
+    float w = n.w;
+    float h = n.h;
 
-    float tiLe = 1 + 0.025f * n.hover - 0.045f * n.nhan_;
-    float w = n.w * tiLe, h = n.h * tiLe;
-    float x = n.x - (w - n.w) / 2;
-    float y = n.y - (h - n.h) / 2 + (1 - a) * 24 + n.nhan_ * 2;
+    sf::Color nen = tronMau(MAU_CARD, doTrong(ac, 0.22f), n.hover * 0.7f);
+    if (n.loe > 0.01f) nen = tronMau(nen, sf::Color(255, 255, 255, 210), n.loe * 0.45f);
+    sf::Color vien = dangChon ? tronMau(ac, sf::Color::White, 0.35f + 0.35f * sin(g->t * 5))
+                              : tronMau(MAU_BORDER, doTrong(ac, 0.8f), n.hover);
 
-    // bóng đổ (nhỏ lại khi nhấn xuống)
-    veHopBo(x + 2, y + 6 - 3 * n.nhan_, w, h, 14, sf::Color(0, 0, 0, (uint8_t)(90 * a)));
-    // quầng sáng khi hover
-    if (n.hover > 0.01f)
-        veHopBo(x - 5, y - 5, w + 10, h + 10, 18, doTrong(sang, 0.22f * n.hover * a));
+    veHopBo(x + 2, y + 6 - 3 * n.nhan_, w, h, 14, sf::Color(0, 0, 0, (uint8_t)(75 * a)));
+    if (n.hover > 0.02f)
+        veHopBo(x - 3, y - 3, w + 6, h + 6, 17, doTrong(ac, 0.14f * n.hover * a));
+    veHopBo(x, y, w, h, 14, doTrong(nen, a), doTrong(vien, a), dangChon ? 1.8f : 1.0f);
+    // Vạch nhấn trái khi hover / chọn
+    if (n.hover > 0.02f || dangChon)
+        veHopBo(x, y + 12, 3.5f, h - 24, 2, doTrong(ac, max(n.hover, dangChon ? 0.85f : 0.0f) * a));
 
-    sf::Color mau = tronMau(nen, sang, n.hover * 0.75f);
-    mau = tronMau(mau, sf::Color::White, n.loe * 0.7f);
-    sf::Color vien = dangChon ? tronMau(nhan, sf::Color::White, 0.5f + 0.5f * sin(g->t * 6))
-                              : tronMau(sf::Color(255, 255, 255, 40), nhan, n.hover);
-    veHopBo(x, y, w, h, 14, doTrong(mau, a), doTrong(vien, a), dangChon ? 2.5f : 1.2f);
-    // vệt sáng mặt trên tạo cảm giác nổi khối
-    veHopBo(x + 6, y + 3, w - 12, h * 0.42f, 10, sf::Color(255, 255, 255, (uint8_t)((18 + 22 * n.hover) * a)));
-    // vệt sáng quét ngang khi hover
-    if (n.hover > 0.05f)
+    // ---- 1) KIỂU HÀNG BẢNG DỮ LIỆU (Order / Customer / Transaction / Dish picker) ----
+    if (n.laHangBang)
     {
-        float p = fmod(g->t * 0.9f, 1.6f) / 1.6f;
-        float sx = x + (w + 80) * p - 60;
-        if (sx > x + 8 && sx < x + w - 40)
-            veGradient(sx, y + 4, 36, h - 8, sf::Color(255, 255, 255, 0), sf::Color(255, 255, 255, (uint8_t)(45 * n.hover * a)),
-                       sf::Color(255, 255, 255, 0), sf::Color(255, 255, 255, (uint8_t)(45 * n.hover * a)));
+        float cx = x + 16;
+        if (!n.so.empty())
+            cx += vePill(cx, y + (h - 22) / 2, n.so, ac, doTrong(ac, 0.16f), 11, true, a, 8, 22) + 10;
+
+        string giaStr;
+        for (size_t i = 0; i < n.cot.size(); i++)
+            if (laChuoiTien(n.cot[i])) { giaStr = n.cot[i]; break; }
+        float rightLimit = x + w - 34;
+        if (!giaStr.empty())
+        {
+            sf::String sg = sfU8(giaStr);
+            float wg = doRong(g->fontNut, sg, 14, true);
+            veChu(g->fontNut, sg, 14, rightLimit - wg, y + (h - 18) / 2, doTrong(MAU_ACCENT, a), true);
+            rightLimit -= wg + 16;
+        }
+
+        for (size_t i = 0; i < n.cot.size(); i++)
+        {
+            const string &f = n.cot[i];
+            if (f == giaStr) continue;
+            if (cx >= rightLimit - 40) break;
+
+            if (i == 0 && laMaCode(f))
+            {
+                cx += vePill(cx, y + (h - 22) / 2, f, MAU_INFO, doTrong(MAU_INFO, 0.15f), 11, true, a, 9, 22) + 10;
+            }
+            else if (coChua(f, "Chờ") || coChua(f, "Đã xác nhận") || coChua(f, "Đã thanh toán") ||
+                     coChua(f, "từ chối") || coChua(f, "Đã hủy") || coChua(f, "khóa") ||
+                     coChua(f, "Đặt online") || coChua(f, "Tại quầy") || f == "Thu" || f == "Chi")
+            {
+                sf::Color mc = mauTrangThai(f);
+                cx += vePill(cx, y + (h - 22) / 2, f, mc, doTrong(mc, 0.16f), 11, true, a, 9, 22) + 10;
+            }
+            else if (coChua(f, "Còn:"))
+            {
+                sf::Color mc = (coChua(f, ": 0")) ? MAU_DANGER : MAU_SUCCESS;
+                cx += vePill(cx, y + (h - 22) / 2, f, mc, doTrong(mc, 0.14f), 11, true, a, 9, 22) + 10;
+            }
+            else
+            {
+                bool laTen = (i == 0 || (i == 1 && laMaCode(n.cot[0])));
+                sf::String sf = catChoVua(g->fontNut, sfU8(f), laTen ? 14 : 12, rightLimit - cx - 8, laTen);
+                float wf = veChu(g->fontNut, sf, laTen ? 14 : 12, cx, y + (h - (laTen ? 18 : 15)) / 2,
+                                 doTrong(laTen ? MAU_TEXT : MAU_MUTED, a), laTen);
+                cx += wf + 14;
+            }
+        }
+        sf::String chev = sf::String((KyTu32)0x203A);
+        veChu(g->fontNut, chev, 22, x + w - 22 + 3 * n.hover, y + h / 2 - 15, doTrong(ac, (0.55f + 0.45f * n.hover) * a));
+        return;
     }
 
-    float chuX = x + 20;
-    if (!n.so.isEmpty())
+    // ---- 2) KIỂU THẺ DASHBOARD LỚN (Menu chính / Submenu) ----
+    if (n.laCard)
     {
-        float r = h * 0.29f;
-        veTron(x + 16 + r, y + h / 2, r, doTrong(tronMau(nhan, sf::Color::White, n.hover * 0.4f), a));
-        unsigned coSo = (unsigned)(r * 1.15f);
-        float ws = doRong(g->fontNut, n.so, coSo, true);
-        veChu(g->fontNut, n.so, coSo, x + 16 + r - ws / 2, y + h / 2 - coSo * 0.68f, doTrong(sf::Color(20, 20, 40), a), true);
-        chuX = x + 16 + 2 * r + 14;
-    }
-    unsigned co = CO_CHU_NUT;
-    sf::String chu = catChoVua(g->fontNut, n.nhan, co, x + w - chuX - 34);
-    veChu(g->fontNut, chu, co, chuX, y + h / 2 - co * 0.68f, doTrong(sf::Color::White, a));
+        float rIcon = 24;
+        veTron(x + 42, y + h / 2, rIcon, doTrong(ac, (0.14f + 0.12f * n.hover) * a), doTrong(ac, 0.45f * a), 1.2f);
+        veIcon(n.icon, x + 42, y + h / 2, 13, ac, a);
 
-    // mũi tên nhỏ bên phải, trượt ra khi hover
-    sf::String muiTen = g->fontNut.hasGlyph(0x203A) ? sf::String(L"\u203A") : sf::String(">");
-    veChu(g->fontNut, muiTen, 26, x + w - 30 + 6 * n.hover, y + h / 2 - 18, doTrong(sf::Color(255, 255, 255, (uint8_t)(90 + 140 * n.hover)), a));
+        vector<sf::String> dong = ngatDongChoVua(g->fontNut, sfU8(n.tieuDeSach), 16, w - 122, 2, true);
+        float dy = y + (h - dong.size() * 21) / 2 - (n.badge.empty() ? 0 : 10);
+        for (const sf::String &d : dong)
+        {
+            veChu(g->fontNut, d, 16, x + 80, dy, doTrong(MAU_TEXT, a), true);
+            dy += 21;
+        }
+        if (!n.badge.empty())
+            vePill(x + 80, dy + 4, n.badge, MAU_WARNING, doTrong(MAU_WARNING, 0.18f), 11, true, a, 10, 20);
+
+        if (!n.so.empty())
+            vePill(x + w - 42, y + 12, n.so, MAU_MUTED, sf::Color(255, 255, 255, 16), 11, true, a, 9, 20);
+
+        sf::String chev = sf::String((KyTu32)0x203A);
+        veChu(g->fontNut, chev, 24, x + w - 28 + 4 * n.hover, y + h - 38, doTrong(ac, (0.4f + 0.6f * n.hover) * a));
+        return;
+    }
+
+    // ---- 3) KIỂU NÚT PILL GỌN (Thanh công cụ dưới / hộp xác nhận) ----
+    float cx = x + 14;
+    if (!n.so.empty() && w >= 170)
+        cx += vePill(cx, y + (h - 20) / 2, n.so, ac, doTrong(ac, 0.16f), 11, true, a, 7, 20) + 8;
+    else
+    {
+        veIcon(n.icon, cx + 10, y + h / 2, 9, ac, a);
+        cx += 28;
+    }
+    sf::String chu = catChoVua(g->fontNut, sfU8(n.tieuDeSach), CO_CHU_NUT, x + w - cx - 20, true);
+    veChu(g->fontNut, chu, CO_CHU_NUT, cx, y + (h - CO_CHU_NUT * 1.25f) / 2, doTrong(MAU_TEXT, a), true);
+    if (!n.badge.empty() && w >= 240)
+    {
+        float wb = doRong(g->fontNut, sfU8(n.badge), 10, true) + 14;
+        vePill(x + w - wb - 10, y + (h - 18) / 2, n.badge, MAU_WARNING, doTrong(MAU_WARNING, 0.2f), 10, true, a, 7, 18);
+    }
 }
 
 void capNhatNut(Nut &n, bool dangHover, bool dangNhan)
 {
-    float k = min(1.0f, g->dt * 14);
+    float k = min(1.0f, g->dt * 15.0f);
     n.hover += ((dangHover ? 1.0f : 0.0f) - n.hover) * k;
-    n.nhan_ += ((dangNhan ? 1.0f : 0.0f) - n.nhan_) * min(1.0f, g->dt * 22);
-    n.loe = max(0.0f, n.loe - g->dt * 3.5f);
+    n.nhan_ += ((dangNhan ? 1.0f : 0.0f) - n.nhan_) * min(1.0f, g->dt * 24.0f);
+    n.loe = max(0.0f, n.loe - g->dt * 3.8f);
 }
 
 void ketThucKhung()
@@ -1356,7 +3075,7 @@ void ketThucKhung()
 } // namespace
 
 // ============================================================
-// 10. CÁC HÀM CÔNG KHAI
+// 11. CÁC HÀM CÔNG KHAI (GIỮ NGUYÊN CHỮ KÝ TRONG GiaoDien.h)
 // ============================================================
 namespace GiaoDien
 {
@@ -1368,11 +3087,10 @@ void khoiDong()
 
 void ketThuc()
 {
-    if (!g)
-        return;
+    if (!g) return;
     batDauManHinh("Tạm biệt!");
     sf::Clock c;
-    while (c.getElapsedTime().asSeconds() < 1.1f && g->cuaSo->isOpen())
+    while (c.getElapsedTime().asSeconds() < 0.85f && g->cuaSo->isOpen())
     {
         SuKien sk;
         while (laySuKien(*g->cuaSo, sk))
@@ -1381,9 +3099,9 @@ void ketThuc()
         g->cuaSo->clear();
         veNen();
         veThanhTren();
-        veNoiDung(30, Y_NOI_DUNG, RONG - 60.0f, CAO - Y_NOI_DUNG - 30, sf::Color(120, 140, 255, 90));
-        float mo = kep(c.getElapsedTime().asSeconds() / 1.1f, 0, 1);
-        veGradient(0, 0, (float)RONG, (float)CAO, sf::Color(0, 0, 0, (uint8_t)(255 * mo)), sf::Color(0, 0, 0, (uint8_t)(255 * mo)),
+        float mo = kep(c.getElapsedTime().asSeconds() / 0.85f, 0, 1);
+        veGradient(0, 0, (float)RONG, (float)CAO,
+                   sf::Color(0, 0, 0, (uint8_t)(255 * mo)), sf::Color(0, 0, 0, (uint8_t)(255 * mo)),
                    sf::Color(0, 0, 0, (uint8_t)(255 * mo)), sf::Color(0, 0, 0, (uint8_t)(255 * mo)));
         ketThucKhung();
     }
@@ -1403,78 +3121,126 @@ int chonMenu(const string &tieuDe, const vector<string> &cacLuaChon,
              int viTriBatDau, bool choPhepEsc, const string &noiDungPhu)
 {
     khoiTao();
-    if (cacLuaChon.empty())
-        return -1;
+    if (cacLuaChon.empty()) return -1;
 
     xoaNoiDung();
     if (!noiDungPhu.empty())
         cout << noiDungPhu;
-    dungLaiDong();
-    bool coNoiDung = !g->dong.empty();
+    dungLaiNoiDung();
+    bool coNoiDung = (g->parsed.kieu != ND_RONG);
 
-    // ---- Bố cục nút ----
+    // Tách tên vai trò từ tiêu đề chào (nếu có) để hiển thị pill góc phải navbar
+    string rolePill;
+    if (coChua(tieuDe, "QUẢN LÝ") && coChua(tieuDe, "Xin chào")) rolePill = "QUẢN LÝ";
+    else if (coChua(tieuDe, "PHỤC VỤ") && coChua(tieuDe, "Xin chào")) rolePill = "PHỤC VỤ";
+    else if (coChua(tieuDe, "KHÁCH HÀNG") && coChua(tieuDe, "Xin chào")) rolePill = "KHÁCH HÀNG";
+
     int n = (int)cacLuaChon.size();
     vector<Nut> nut(n);
+    bool coHangBang = false;
     for (int i = 0; i < n; i++)
+    {
         chuanBiNut(nut[i], cacLuaChon[i]);
-
-    int soCot = n > (coNoiDung ? 5 : 8) ? 2 : 1;
-    int soHang = (n + soCot - 1) / soCot;
-    bool noiDungNgan = coNoiDung && (int)g->dong.size() <= 7 && soCot == 1;
-    float hNut = (coNoiDung && !noiDungNgan) ? 46.0f : 54.0f;
-    float khe = (coNoiDung && !noiDungNgan) ? 10.0f : 14.0f;
-    float tongW = soCot == 1 ? 700.0f : RONG - 60.0f;
-    float wNut = (tongW - khe * (soCot - 1)) / soCot;
-    float tongH = soHang * hNut + (soHang - 1) * khe;
-    float x0 = (RONG - tongW) / 2;
+        if (nut[i].laHangBang) coHangBang = true;
+    }
 
     float noiDungX = 30.0f, noiDungY = Y_NOI_DUNG, noiDungW = RONG - 60.0f, noiDungH = 0.0f;
-    float y0 = 0.0f;
-    if (!coNoiDung)
+
+    // ---- Tính bố cục thông minh theo từng loại màn hình ----
+    if (g->parsed.kieu == ND_HERO_CHAO)
     {
-        y0 = Y_NOI_DUNG + (CAO - Y_NOI_DUNG - tongH) / 2 - 10;
+        noiDungY = 128.0f;
+        noiDungH = 236.0f;
+        float wBtn = 420.0f, hBtn = 56.0f, gap = 14.0f;
+        float bx = (RONG - wBtn) / 2;
+        float by = noiDungY + noiDungH + 34.0f;
+        for (int i = 0; i < n; i++)
+        {
+            nut[i].x = bx; nut[i].y = by + i * (hBtn + gap);
+            nut[i].w = wBtn; nut[i].h = hBtn;
+            nut[i].laCard = true;
+        }
     }
-    else if (noiDungNgan)
+    else if (!coNoiDung)
     {
-        noiDungW = tongW;
-        noiDungX = x0;
-        noiDungH = max(110.0f, (float)g->dong.size() * g->caoDong + 38.0f);
-        float khoiH = noiDungH + 26.0f + tongH;
-        noiDungY = max(Y_NOI_DUNG, Y_NOI_DUNG + (CAO - Y_NOI_DUNG - khoiH) / 2 - 10);
-        y0 = noiDungY + noiDungH + 26.0f;
+        if (coHangBang)
+        {
+            // Danh sách dữ liệu dạng hàng bảng rộng đẹp
+            float tongW = RONG - 60.0f;
+            float hRow = n <= 8 ? 50.0f : 44.0f;
+            float gap = 8.0f;
+            float tongH = n * hRow + (n - 1) * gap;
+            float y0 = Y_NOI_DUNG + max(8.0f, (CAO - Y_NOI_DUNG - tongH - 20) / 2);
+            for (int i = 0; i < n; i++)
+            {
+                nut[i].x = 30.0f; nut[i].y = y0 + i * (hRow + gap);
+                nut[i].w = tongW; nut[i].h = hRow;
+            }
+        }
+        else
+        {
+            // Dashboard thẻ lớn 2 hoặc 3 cột
+            int soCot = n >= 6 ? 3 : (n >= 4 ? 2 : 1);
+            int soHang = (n + soCot - 1) / soCot;
+            float gap = 18.0f;
+            float tongW = soCot == 1 ? 560.0f : (soCot == 2 ? 860.0f : RONG - 80.0f);
+            float wCard = (tongW - gap * (soCot - 1)) / soCot;
+            float hCard = soCot == 1 ? 74.0f : 96.0f;
+            float tongH = soHang * hCard + (soHang - 1) * gap;
+            float x0 = (RONG - tongW) / 2;
+            float y0 = Y_NOI_DUNG + max(18.0f, (CAO - Y_NOI_DUNG - tongH - 20) / 2);
+            for (int i = 0; i < n; i++)
+            {
+                int row = i / soCot, col = i % soCot;
+                nut[i].x = x0 + col * (wCard + gap);
+                nut[i].y = y0 + row * (hCard + gap);
+                nut[i].w = wCard; nut[i].h = hCard;
+                nut[i].laCard = true;
+            }
+        }
     }
     else
     {
-        y0 = CAO - 24 - tongH;
-        noiDungH = y0 - 18 - Y_NOI_DUNG;
-    }
+        // Có nội dung phía trên -> dock nút gọn phía dưới cho nội dung rộng rãi nhất!
+        // Nếu là hàng bảng dữ liệu (VD: chọn món bỏ giỏ hàng), tối đa 2 cột rộng để không cắt tên món/giá.
+        int maxPerRow = coHangBang ? ((n <= 2) ? 1 : 2) : ((n <= 4) ? n : ((n <= 8) ? (n + 1) / 2 : 5));
+        int soHang = (n + maxPerRow - 1) / maxPerRow;
+        float hBtn = coHangBang ? 42.0f : 44.0f;
+        float gap = coHangBang ? 8.0f : 10.0f;
+        float dockH = soHang * hBtn + (soHang - 1) * gap;
+        float y0 = CAO - dockH - 20.0f;
+        noiDungH = max(180.0f, y0 - 16.0f - Y_NOI_DUNG);
 
-    for (int i = 0; i < n; i++)
-    {
-        int cot = i / soHang, hang = i % soHang; // xếp dọc từng cột cho dễ đọc
-        nut[i].x = x0 + cot * (wNut + khe);
-        nut[i].y = y0 + hang * (hNut + khe);
-        nut[i].w = wNut;
-        nut[i].h = hNut;
+        float dockW = RONG - 60.0f;
+        for (int r = 0; r < soHang; r++)
+        {
+            int start = r * maxPerRow;
+            int end = min(start + maxPerRow, n);
+            int cnt = end - start;
+            float wBtn = (dockW - gap * (cnt - 1)) / cnt;
+            for (int i = start; i < end; i++)
+            {
+                nut[i].x = 30.0f + (i - start) * (wBtn + gap);
+                nut[i].y = y0 + r * (hBtn + gap);
+                nut[i].w = wBtn; nut[i].h = hBtn;
+            }
+        }
     }
 
     int chon = max(0, min(viTriBatDau, n - 1));
     int dangNhan = -1, ketQua = -1;
     float tChon = 0;
-    bool dungBanPhim = false; // vừa dùng phím -> ẩn hover chuột cho đỡ rối
+    bool dungBanPhim = false;
 
-    batDauManHinh(tieuDe.empty() ? doanTieuDe() : tieuDe);
+    string tdHien = tieuDe.empty() ? doanTieuDeTho(g->boDem.noiDung) : tieuDe;
+    if (g->parsed.kieu == ND_HERO_CHAO) tdHien = "";
+    batDauManHinh(tdHien);
 
     auto kichHoat = [&](int i, float px, float py)
     {
         if (ketQua >= 0) return;
-        ketQua = i;
-        chon = i;
-        tChon = 0;
-        nut[i].loe = 1;
-        sf::Color nen, sang, nhan;
-        mauNut(nut[i].loai, nen, sang, nhan);
-        banHat(px, py, nhan, 28, 340);
+        ketQua = i; chon = i; tChon = 0; nut[i].loe = 1.0f;
+        banHat(px, py, mauAccentNut(nut[i].loai), 24, 300);
     };
 
     while (true)
@@ -1488,7 +3254,7 @@ int chonMenu(const string &tieuDe, const vector<string> &cacLuaChon,
         while (laySuKien(*g->cuaSo, sk))
         {
             xuLySuKienChung(sk);
-            if (ketQua >= 0) continue; // đang chạy hiệu ứng chọn, bỏ qua thao tác mới
+            if (ketQua >= 0) continue;
 
             if (sk.loai == SK_CHUOT_DI)
             {
@@ -1511,16 +3277,15 @@ int chonMenu(const string &tieuDe, const vector<string> &cacLuaChon,
                 dangNhan = -1;
             }
             else if (sk.loai == SK_CUON)
-                cuonNoiDung(sk.cuon * 3);
+                cuonNoiDung(sk.cuon * 52.0f);
             else if (sk.loai == SK_PHIM)
             {
                 dungBanPhim = true;
-                if (sk.phim == sf::Keyboard::Key::Up) chon = (chon - 1 + n) % n;
-                else if (sk.phim == sf::Keyboard::Key::Down || sk.phim == sf::Keyboard::Key::Tab) chon = (chon + 1) % n;
-                else if (sk.phim == sf::Keyboard::Key::Left && soCot > 1) chon = max(0, chon - soHang);
-                else if (sk.phim == sf::Keyboard::Key::Right && soCot > 1) chon = min(n - 1, chon + soHang);
-                else if (sk.phim == sf::Keyboard::Key::PageUp) cuonNoiDung(10);
-                else if (sk.phim == sf::Keyboard::Key::PageDown) cuonNoiDung(-10);
+                if (sk.phim == sf::Keyboard::Key::Up || sk.phim == sf::Keyboard::Key::Left) chon = (chon - 1 + n) % n;
+                else if (sk.phim == sf::Keyboard::Key::Down || sk.phim == sf::Keyboard::Key::Right || sk.phim == sf::Keyboard::Key::Tab)
+                    chon = (chon + 1) % n;
+                else if (sk.phim == sf::Keyboard::Key::PageUp) cuonNoiDung(220.0f);
+                else if (sk.phim == sf::Keyboard::Key::PageDown) cuonNoiDung(-220.0f);
                 else if (sk.phim == sf::Keyboard::Key::Enter || sk.phim == sf::Keyboard::Key::Space)
                     kichHoat(chon, nut[chon].x + nut[chon].w / 2, nut[chon].y + nut[chon].h / 2);
                 else if (sk.phim == sf::Keyboard::Key::Escape && choPhepEsc)
@@ -1532,24 +3297,15 @@ int chonMenu(const string &tieuDe, const vector<string> &cacLuaChon,
                     {
                         string so(1, (char)ch);
                         for (int i = 0; i < n; i++)
-                            if (nut[i].so == sf::String(so))
-                            {
-                                kichHoat(i, nut[i].x + nut[i].w / 2, nut[i].y + nut[i].h / 2);
-                                break;
-                            }
+                            if (nut[i].so == so) { kichHoat(i, nut[i].x + nut[i].w / 2, nut[i].y + nut[i].h / 2); break; }
                     }
                 }
             }
             else if (sk.loai == SK_KY_TU && sk.kyTu >= '0' && sk.kyTu <= '9')
             {
-                // bấm số: chọn mục có dạng "<số>. ..."
                 string so(1, (char)sk.kyTu);
                 for (int i = 0; i < n; i++)
-                    if (nut[i].so == sf::String(so))
-                    {
-                        kichHoat(i, nut[i].x + nut[i].w / 2, nut[i].y + nut[i].h / 2);
-                        break;
-                    }
+                    if (nut[i].so == so) { kichHoat(i, nut[i].x + nut[i].w / 2, nut[i].y + nut[i].h / 2); break; }
             }
         }
 
@@ -1557,8 +3313,7 @@ int chonMenu(const string &tieuDe, const vector<string> &cacLuaChon,
         if (ketQua >= 0)
         {
             tChon += g->dt;
-            if (tChon > 0.28f)
-                return ketQua;
+            if (tChon > 0.24f) { datConTro(0); return ketQua; }
         }
         datConTro(hover >= 0 ? 1 : 0);
 
@@ -1567,20 +3322,13 @@ int chonMenu(const string &tieuDe, const vector<string> &cacLuaChon,
 
         g->cuaSo->clear();
         veNen();
-        veThanhTren();
+        veThanhTren(rolePill);
         if (coNoiDung)
-            veNoiDung(noiDungX, noiDungY, noiDungW, noiDungH, sf::Color(120, 140, 255, 90));
-        else
-        {
-            // thẻ mờ phía sau các nút cho nổi bật
-            float a = easeOut(g->tMo / 0.4f);
-            veHopBo(x0 - 30, y0 - 30, tongW + 60, tongH + 60, 24, sf::Color(14, 14, 34, (uint8_t)(150 * a)),
-                    sf::Color(140, 120, 255, (uint8_t)(70 * a)), 1.5f);
-        }
-        // nút chưa được chọn sẽ mờ đi khi một nút vừa được bấm
-        float mo = ketQua >= 0 ? 1 - easeOut(tChon / 0.28f) * 0.6f : 1.0f;
+            veKhungNoiDung(noiDungX, noiDungY, noiDungW, noiDungH, MAU_BORDER);
+
+        float mo = ketQua >= 0 ? 1.0f - easeOut(tChon / 0.24f) * 0.55f : 1.0f;
         for (int i = 0; i < n; i++)
-            veNut(nut[i], i == chon && (dungBanPhim || hover < 0), i == ketQua ? 1.0f : mo, 0.04f * i);
+            veNut(nut[i], i == chon && (dungBanPhim || hover < 0), i == ketQua ? 1.0f : mo, 0.025f * min(i, 10));
         ketThucKhung();
     }
 }
@@ -1593,29 +3341,27 @@ string nhapDong(const string &loiNhac)
     bool hienMatKhau = false;
     bool batTelex = !laMatKhau && macDinhBatTelex(loiNhac);
 
-    // Có thông báo cảnh báo vừa in ra (nhập sai) -> rung ô nhập
-    dungLaiDong();
-    if (!g->dong.empty())
-    {
-        if (g->dong.back().mau == sf::Color(255, 190, 90) || g->dong.back().mau == sf::Color(255, 120, 120))
-            g->lac = 0.45f;
-    }
+    dungLaiNoiDung();
+    if (g->parsed.kieu == ND_THONG_BAO && g->parsed.mucDoTB >= 2)
+        g->lac = 0.42f;
 
-    string tieuDe = doanTieuDe();
-    batDauManHinh(tieuDe.empty() ? "Nhập thông tin" : tieuDe);
+    string td = doanTieuDeTho(g->boDem.noiDung);
     float lacGiu = g->lac;
-    g->tMo = 0.3f; // không chạy lại hiệu ứng hiện dần giữa các ô nhập liên tiếp
+    batDauManHinh(td.empty() ? "Nhập thông tin" : td);
+    g->tMo = 0.35f;
     g->lac = lacGiu;
 
-    const float hThanh = 128;
-    const float yThanh = CAO - hThanh - 20;
-    float oX = 50, oY = yThanh + 54, oW = RONG - 100 - 200, oH = 48;
+    const float hThanh = 128.0f;
+    const float yThanh = CAO - hThanh - 22.0f;
+    float oX = 52.0f, oY = yThanh + 56.0f, oW = RONG - 104.0f - 196.0f, oH = 48.0f;
+
     Nut nutOk;
     chuanBiNut(nutOk, "Xác nhận");
     nutOk.loai = NUT_DONG_Y;
-    nutOk.x = oX + oW + 16; nutOk.y = oY; nutOk.w = 184 - 16; nutOk.h = oH;
-    sf::String nhacHien = chuHienThi(catKhoangTrang(loiNhac), g->fontNut, true);
+    nutOk.icon = IC_XAC_NHAN;
+    nutOk.x = oX + oW + 16.0f; nutOk.y = oY; nutOk.w = 180.0f; nutOk.h = oH;
 
+    sf::String nhacHien = chuHienThi(catKhoangTrang(loiNhac), g->fontNut, true);
     bool dangNhan = false, daGui = false;
     float tGui = 0, tGo = 0;
 
@@ -1626,7 +3372,7 @@ string nhapDong(const string &loiNhac)
         float xXoa = oX + oW - (laMatKhau ? 56.0f : 24.0f);
         bool hoverMat = laMatKhau && g->chuotX >= oX + oW - 40 && g->chuotX <= oX + oW && hoverO;
         bool hoverXoa = !nhap.empty() && hoverO && fabs(g->chuotX - xXoa) <= 14.0f;
-        float tlW = 166.0f, tlH = 28.0f, tlX = RONG - 50.0f - tlW, tlY = yThanh + 14.0f;
+        float tlW = 166.0f, tlH = 26.0f, tlX = RONG - 52.0f - tlW, tlY = yThanh + 16.0f;
         bool hoverTelex = !laMatKhau && g->chuotX >= tlX && g->chuotX <= tlX + tlW &&
                           g->chuotY >= tlY && g->chuotY <= tlY + tlH;
 
@@ -1636,17 +3382,17 @@ string nhapDong(const string &loiNhac)
                 return;
             chenKyTuNhap(nhap, c, batTelex);
             tGo = 0;
-            sf::String hien = laMatKhau && !hienMatKhau ? sf::String() : sf::String::fromUtf8(nhap.begin(), nhap.end());
-            float cx = oX + 16 + (laMatKhau && !hienMatKhau ? giaiMaUTF8(nhap).size() * 13.0f : doRong(g->fontNut, hien, 20));
-            for (int i = 0; i < 4; i++)
+            sf::String hien = laMatKhau && !hienMatKhau ? sf::String() : sfU8(nhap);
+            float cx = oX + 16 + (laMatKhau && !hienMatKhau ? giaiMaUTF8(nhap).size() * 13.0f : doRong(g->fontNut, hien, 19));
+            for (int i = 0; i < 3; i++)
             {
                 HatNo h;
                 float goc = ngauNhien(-PI, 0);
                 h.x = min(cx, oX + oW - 50); h.y = oY + oH / 2;
-                h.vx = cos(goc) * ngauNhien(40, 120); h.vy = sin(goc) * ngauNhien(40, 120);
-                h.tuoiTho = h.song = ngauNhien(0.2f, 0.4f);
-                h.r = ngauNhien(1.5f, 3);
-                h.mau = sf::Color(150, 220, 255);
+                h.vx = cos(goc) * ngauNhien(35, 110); h.vy = sin(goc) * ngauNhien(35, 110);
+                h.tuoiTho = h.song = ngauNhien(0.18f, 0.36f);
+                h.r = ngauNhien(1.5f, 2.8f);
+                h.mau = MAU_ACCENT;
                 g->hat.push_back(h);
             }
         };
@@ -1665,32 +3411,30 @@ string nhapDong(const string &loiNhac)
             {
                 if (nutOk.chua(sk.x, sk.y)) dangNhan = true;
                 else if (hoverMat) hienMatKhau = !hienMatKhau;
-                else if (hoverXoa) { nhap.clear(); tGo = 0; banHat(sk.x, sk.y, sf::Color(255, 140, 160), 12, 180); }
-                else if (!laMatKhau && sk.x >= tlX && sk.x <= tlX + tlW && sk.y >= tlY && sk.y <= tlY + tlH)
+                else if (hoverXoa) { nhap.clear(); tGo = 0; banHat(sk.x, sk.y, MAU_DANGER, 10, 160); }
+                else if (!laMatKhau && hoverTelex)
                 {
                     batTelex = !batTelex;
-                    banHat(sk.x, sk.y, batTelex ? sf::Color(110, 255, 190) : sf::Color(140, 170, 255), 14, 200);
+                    banHat(sk.x, sk.y, batTelex ? MAU_SUCCESS : MAU_INFO, 12, 180);
                 }
             }
             else if (sk.loai == SK_CHUOT_LEN && sk.chuotTrai)
             {
                 if (dangNhan && nutOk.chua(sk.x, sk.y))
                 {
-                    daGui = true;
-                    nutOk.loe = 1;
-                    banHat(sk.x, sk.y, sf::Color(110, 255, 190), 26, 320);
+                    daGui = true; nutOk.loe = 1.0f;
+                    banHat(sk.x, sk.y, MAU_SUCCESS, 22, 280);
                 }
                 dangNhan = false;
             }
             else if (sk.loai == SK_CUON)
-                cuonNoiDung(sk.cuon * 3);
+                cuonNoiDung(sk.cuon * 52.0f);
             else if (sk.loai == SK_PHIM)
             {
                 if (sk.phim == sf::Keyboard::Key::Enter)
                 {
-                    daGui = true;
-                    nutOk.loe = 1;
-                    banHat(nutOk.x + nutOk.w / 2, nutOk.y + nutOk.h / 2, sf::Color(110, 255, 190), 26, 320);
+                    daGui = true; nutOk.loe = 1.0f;
+                    banHat(nutOk.x + nutOk.w / 2, nutOk.y + nutOk.h / 2, MAU_SUCCESS, 22, 280);
                 }
                 else if (sk.phim == sf::Keyboard::Key::Backspace)
                 {
@@ -1698,12 +3442,10 @@ string nhapDong(const string &loiNhac)
                     else xoaKyTuCuoiUTF8(nhap);
                     tGo = 0;
                 }
-                else if (sk.phim == sf::Keyboard::Key::Escape)
-                    nhap.clear();
-                else if (sk.phim == sf::Keyboard::Key::PageUp) cuonNoiDung(10);
-                else if (sk.phim == sf::Keyboard::Key::PageDown) cuonNoiDung(-10);
-                else if (sk.phim == sf::Keyboard::Key::Space && sk.ctrl && !laMatKhau)
-                    batTelex = !batTelex;
+                else if (sk.phim == sf::Keyboard::Key::Escape) nhap.clear();
+                else if (sk.phim == sf::Keyboard::Key::PageUp) cuonNoiDung(220.0f);
+                else if (sk.phim == sf::Keyboard::Key::PageDown) cuonNoiDung(-220.0f);
+                else if (sk.phim == sf::Keyboard::Key::Space && sk.ctrl && !laMatKhau) batTelex = !batTelex;
                 else if (sk.phim == sf::Keyboard::Key::V && sk.ctrl)
                 {
                     sf::String danU = sf::Clipboard::getString();
@@ -1713,13 +3455,11 @@ string nhapDong(const string &loiNhac)
                 }
                 else
                 {
-                    // Dự phòng trực tiếp từ mã phím vật lý (tránh lỗi IME hệ thống nuốt chữ Latinh)
-                    bool coSuKienKyTuKemTheo = (idx + 1 < dsSuKien.size() && dsSuKien[idx + 1].loai == SK_KY_TU);
-                    if (!coSuKienKyTuKemTheo)
+                    bool coKyTuKem = (idx + 1 < dsSuKien.size() && dsSuKien[idx + 1].loai == SK_KY_TU);
+                    if (!coKyTuKem)
                     {
                         uint32_t ch = phimSangKyTu(sk);
-                        if (ch != 0)
-                            hieuUngGo(ch);
+                        if (ch != 0) hieuUngGo(ch);
                     }
                 }
             }
@@ -1734,9 +3474,8 @@ string nhapDong(const string &loiNhac)
         if (daGui)
         {
             tGui += g->dt;
-            if (tGui > 0.16f)
+            if (tGui > 0.14f)
             {
-                // ghi lại vào nội dung giống như terminal đã hiện
                 cout << loiNhac << (laMatKhau ? string(giaiMaUTF8(nhap).size(), '*') : nhap) << "\n";
                 datConTro(0);
                 return nhap;
@@ -1748,34 +3487,31 @@ string nhapDong(const string &loiNhac)
         g->cuaSo->clear();
         veNen();
         veThanhTren();
-        veNoiDung(30, Y_NOI_DUNG, RONG - 60.0f, yThanh - 16 - Y_NOI_DUNG, sf::Color(120, 140, 255, 90));
+        veKhungNoiDung(30.0f, Y_NOI_DUNG, RONG - 60.0f, yThanh - 16.0f - Y_NOI_DUNG, MAU_BORDER);
 
-        // Thanh nhập liệu
-        float rung = sin(g->lac * 70) * g->lac * 22;
-        float tx = 30 + rung;
-        veHopBo(tx + 3, yThanh + 6, RONG - 60.0f, hThanh, 18, sf::Color(0, 0, 0, 80));
-        veHopBo(tx, yThanh, RONG - 60.0f, hThanh, 18, sf::Color(22, 20, 50, 230),
-                g->lac > 0 ? sf::Color(255, 120, 120, 200) : sf::Color(120, 140, 255, 110), 1.5f);
-        sf::String nhac = catChoVua(g->fontNut, nhacHien, 18, RONG - 320.0f);
-        veChu(g->fontNut, nhac, 18, oX + rung, yThanh + 16, sf::Color(200, 210, 255), true);
+        // Card form nhập liệu hiện đại phía dưới
+        float rung = sin(g->lac * 70.0f) * g->lac * 18.0f;
+        veTheKinh(30.0f + rung, yThanh, RONG - 60.0f, hThanh, 18, sf::Color(18, 23, 38, 240),
+                  g->lac > 0 ? doTrong(MAU_DANGER, 0.8f) : doTrong(MAU_ACCENT, 0.35f), 1.0f, true,
+                  g->lac > 0 ? MAU_DANGER : MAU_ACCENT);
 
-        if (!laMatKhau) // Nút click chuột chuyển chế độ gõ VN Telex / EN (Latin)
+        veChu(g->fontNut, catChoVua(g->fontNut, nhacHien, 16, RONG - 320.0f, true),
+              16, oX + rung, yThanh + 19, MAU_TEXT, true);
+
+        if (!laMatKhau)
         {
-            sf::Color nenTl = batTelex ? (hoverTelex ? sf::Color(42, 165, 125) : sf::Color(28, 120, 92))
-                                       : (hoverTelex ? sf::Color(85, 95, 175) : sf::Color(55, 60, 120));
-            sf::Color vienTl = batTelex ? sf::Color(110, 255, 195) : sf::Color(150, 175, 255);
-            veHopBo(tlX + rung, tlY, tlW, tlH, 14, nenTl, vienTl, hoverTelex ? 1.8f : 1.2f);
+            sf::Color mc = batTelex ? MAU_SUCCESS : MAU_INFO;
             string nhanTl = batTelex ? "Bộ gõ: VN Telex" : "Bộ gõ: EN (Latin)";
-            sf::String sTl = sf::String::fromUtf8(nhanTl.begin(), nhanTl.end());
-            float wTl = doRong(g->fontNut, sTl, 14, true);
-            veChu(g->fontNut, sTl, 14, tlX + rung + (tlW - wTl) / 2, tlY + 5, sf::Color::White, true);
+            veHopBo(tlX + rung, tlY, tlW, tlH, 13, doTrong(mc, hoverTelex ? 0.28f : 0.16f), doTrong(mc, 0.65f), 1.1f);
+            sf::String sTl = sfU8(nhanTl);
+            float wTl = doRong(g->fontNut, sTl, 12, true);
+            veChu(g->fontNut, sTl, 12, tlX + rung + (tlW - wTl) / 2, tlY + 5, mc, true);
         }
 
-        // Ô nhập với viền phát sáng nhịp nhàng
-        float nhip = 0.5f + 0.5f * sin(g->t * 3);
-        sf::Color vienO = g->lac > 0 ? sf::Color(255, 110, 110) : tronMau(sf::Color(90, 170, 255), sf::Color(200, 120, 255), nhip);
-        veHopBo(oX - 4 + rung, oY - 4, oW + 8, oH + 8, 14, doTrong(vienO, 0.18f));
-        veHopBo(oX + rung, oY, oW, oH, 12, sf::Color(10, 10, 26, 240), vienO, 2);
+        float nhip = 0.5f + 0.5f * sin(g->t * 3.0f);
+        sf::Color vienO = g->lac > 0 ? MAU_DANGER : tronMau(MAU_ACCENT, MAU_INFO, nhip * 0.45f);
+        veHopBo(oX - 3 + rung, oY - 3, oW + 6, oH + 6, 14, doTrong(vienO, 0.14f));
+        veHopBo(oX + rung, oY, oW, oH, 12, sf::Color(10, 13, 22, 245), vienO, 1.6f);
 
         float chuX = oX + 16 + rung;
         float demPhai = (laMatKhau ? 40.0f : 0.0f) + (!nhap.empty() ? 32.0f : 0.0f);
@@ -1785,74 +3521,41 @@ string nhapDong(const string &loiNhac)
         {
             size_t soKyTu = giaiMaUTF8(nhap).size();
             for (size_t i = 0; i < soKyTu && 13.0f * i < rongToiDa; i++)
-                veTron(chuX + 6 + 13.0f * i, oY + oH / 2, 4.5f, sf::Color(230, 235, 255));
+                veTron(chuX + 6 + 13.0f * i, oY + oH / 2, 4.2f, MAU_TEXT);
             cuoiChu = chuX + 13.0f * min((float)soKyTu, rongToiDa / 13.0f);
         }
         else
         {
             sf::String s = chuHienThi(nhap, g->fontNut, false);
-            // chữ dài quá ô -> chỉ hiện phần cuối
-            while (s.getSize() > 0 && doRong(g->fontNut, s, 20) > rongToiDa)
+            while (s.getSize() > 0 && doRong(g->fontNut, s, 18) > rongToiDa)
                 s.erase(0);
-            cuoiChu = chuX + veChu(g->fontNut, s, 20, chuX, oY + oH / 2 - 14, sf::Color::White);
+            cuoiChu = chuX + veChu(g->fontNut, s, 18, chuX, oY + oH / 2 - 12, MAU_TEXT);
             if (nhap.empty())
-            {
-                string goiY = "Nhập tại đây rồi nhấn Enter hoặc bấm Xác nhận...";
-                veChu(g->fontNut, sf::String::fromUtf8(goiY.begin(), goiY.end()), 17, chuX + 4, oY + oH / 2 - 11,
-                      sf::Color(140, 150, 190, (uint8_t)(110 + 60 * nhip)));
-            }
+                veChu(g->fontNut, sfU8("Nhập tại đây rồi nhấn Enter hoặc bấm Xác nhận..."), 15,
+                      chuX + 2, oY + oH / 2 - 10, doTrong(MAU_MUTED, 0.65f));
         }
-        // con trỏ nhấp nháy (luôn sáng ngay sau khi gõ)
         if (tGo < 0.5f || fmod(g->t, 1.0f) < 0.55f)
-            veHopBo(cuoiChu + 2, oY + 11, 2.5f, oH - 22, 1, sf::Color(150, 220, 255));
+            veHopBo(cuoiChu + 2, oY + 12, 2.2f, oH - 24, 1, MAU_ACCENT);
 
-        if (!nhap.empty()) // nút "×" xóa nhanh bằng click chuột
+        if (!nhap.empty())
         {
             float cx = xXoa + rung, cy = oY + oH / 2;
-            sf::Color mx = hoverXoa ? sf::Color(255, 130, 150) : sf::Color(110, 120, 165, 180);
-            veTron(cx, cy, 10, hoverXoa ? sf::Color(255, 90, 120, 55) : sf::Color(255, 255, 255, 18), mx, 1.2f);
-            for (int chieu = -1; chieu <= 1; chieu += 2)
-            {
-                sf::RectangleShape cheo(V(10, 2));
-                cheo.setOrigin(V(5, 1));
-                cheo.setPosition(V(cx, cy));
-                cheo.setRotation(
-#if SFML_3
-                    sf::degrees(45.0f * chieu)
-#else
-                    45.0f * chieu
-#endif
-                );
-                cheo.setFillColor(hoverXoa ? sf::Color::White : mx);
-                g->cuaSo->draw(cheo);
-            }
+            sf::Color mx = hoverXoa ? MAU_DANGER : MAU_MUTED;
+            veTron(cx, cy, 10, doTrong(mx, hoverXoa ? 0.25f : 0.1f), mx, 1.0f);
+            veChuNhat(cx, cy, 9, 1.8f, hoverXoa ? sf::Color::White : mx, 45);
+            veChuNhat(cx, cy, 9, 1.8f, hoverXoa ? sf::Color::White : mx, -45);
         }
-
-        if (laMatKhau) // nút "con mắt" hiện/ẩn mật khẩu
+        if (laMatKhau)
         {
             float ex = oX + oW - 24 + rung, ey = oY + oH / 2;
-            sf::Color me = hoverMat ? sf::Color(200, 220, 255) : sf::Color(130, 140, 180);
-            veTron(ex, ey, 9, sf::Color::Transparent, me, 2);
-            veTron(ex, ey, 3.5f, me);
-            if (!hienMatKhau)
-            {
-                sf::RectangleShape gach(V(26, 2.5f));
-                gach.setOrigin(V(13, 1.25f));
-                gach.setPosition(V(ex, ey));
-                gach.setRotation(
-#if SFML_3
-                    sf::degrees(-40)
-#else
-                    -40
-#endif
-                );
-                gach.setFillColor(me);
-                g->cuaSo->draw(gach);
-            }
+            sf::Color me = hoverMat ? MAU_ACCENT : MAU_MUTED;
+            veTron(ex, ey, 8.5f, sf::Color::Transparent, me, 1.8f);
+            veTron(ex, ey, 3.2f, me);
+            if (!hienMatKhau) veChuNhat(ex, ey, 24, 2.2f, me, -40);
         }
 
-        nutOk.x = oX + oW + 16 + rung;
-        veNut(nutOk, false, 1, 0);
+        nutOk.x = oX + oW + 16.0f + rung;
+        veNut(nutOk, false, 1.0f, 0.0f);
         ketThucKhung();
     }
 }
@@ -1860,21 +3563,20 @@ string nhapDong(const string &loiNhac)
 void dungManHinh(const string &thongBao)
 {
     khoiTao();
-    dungLaiDong();
-    bool coLoi = false;
-    for (int i = (int)g->dong.size() - 1; i >= 0 && i >= (int)g->dong.size() - 4; i--)
-        if (g->dong[i].mau == sf::Color(255, 120, 120)) coLoi = true;
+    dungLaiNoiDung();
+    bool coLoi = (g->parsed.kieu == ND_THONG_BAO && g->parsed.mucDoTB == 3);
 
-    string tieuDe = doanTieuDe();
-    batDauManHinh(coLoi ? "Có lỗi xảy ra" : (tieuDe.empty() ? "Thông báo" : tieuDe));
-    if (coLoi) g->lac = 0.4f;
+    string td = doanTieuDeTho(g->boDem.noiDung);
+    batDauManHinh(coLoi ? "Có lỗi xảy ra" : (td.empty() ? "Thông báo" : td));
+    if (coLoi) g->lac = 0.35f;
 
     Nut nut;
     chuanBiNut(nut, coLoi ? "Đã hiểu" : "Tiếp tục");
     nut.loai = coLoi ? NUT_NGUY_HIEM : NUT_DONG_Y;
-    nut.w = 300; nut.h = 54;
+    nut.icon = coLoi ? IC_TU_CHOI : IC_XAC_NHAN;
+    nut.w = 260; nut.h = 50;
     nut.x = (RONG - nut.w) / 2;
-    nut.y = CAO - nut.h - 30;
+    nut.y = CAO - nut.h - 28;
 
     string goiY = catKhoangTrang(thongBao);
     if (goiY.empty() || coChua(goiY, "ENTER")) goiY = "Bấm nút hoặc nhấn Enter để tiếp tục";
@@ -1895,30 +3597,30 @@ void dungManHinh(const string &thongBao)
             {
                 if (dangNhan && nut.chua(sk.x, sk.y))
                 {
-                    daBam = true; nut.loe = 1;
-                    banHat(sk.x, sk.y, coLoi ? sf::Color(255, 120, 140) : sf::Color(110, 255, 190), 28, 340);
+                    daBam = true; nut.loe = 1.0f;
+                    banHat(sk.x, sk.y, coLoi ? MAU_DANGER : MAU_SUCCESS, 24, 300);
                 }
                 dangNhan = false;
             }
-            else if (sk.loai == SK_CUON) cuonNoiDung(sk.cuon * 3);
+            else if (sk.loai == SK_CUON) cuonNoiDung(sk.cuon * 52.0f);
             else if (sk.loai == SK_PHIM)
             {
                 if (sk.phim == sf::Keyboard::Key::Enter || sk.phim == sf::Keyboard::Key::Space)
                 {
-                    daBam = true; nut.loe = 1;
-                    banHat(nut.x + nut.w / 2, nut.y + nut.h / 2, coLoi ? sf::Color(255, 120, 140) : sf::Color(110, 255, 190), 28, 340);
+                    daBam = true; nut.loe = 1.0f;
+                    banHat(nut.x + nut.w / 2, nut.y + nut.h / 2, coLoi ? MAU_DANGER : MAU_SUCCESS, 24, 300);
                 }
-                else if (sk.phim == sf::Keyboard::Key::Up) cuonNoiDung(1);
-                else if (sk.phim == sf::Keyboard::Key::Down) cuonNoiDung(-1);
-                else if (sk.phim == sf::Keyboard::Key::PageUp) cuonNoiDung(10);
-                else if (sk.phim == sf::Keyboard::Key::PageDown) cuonNoiDung(-10);
+                else if (sk.phim == sf::Keyboard::Key::Up) cuonNoiDung(52.0f);
+                else if (sk.phim == sf::Keyboard::Key::Down) cuonNoiDung(-52.0f);
+                else if (sk.phim == sf::Keyboard::Key::PageUp) cuonNoiDung(220.0f);
+                else if (sk.phim == sf::Keyboard::Key::PageDown) cuonNoiDung(-220.0f);
             }
         }
         capNhatThoiGian();
         if (daBam)
         {
             tBam += g->dt;
-            if (tBam > 0.22f) { datConTro(0); return; }
+            if (tBam > 0.2f) { datConTro(0); return; }
         }
         datConTro(hover ? 1 : 0);
         capNhatNut(nut, hover, dangNhan && hover);
@@ -1926,15 +3628,13 @@ void dungManHinh(const string &thongBao)
         g->cuaSo->clear();
         veNen();
         veThanhTren();
-        veNoiDung(30, Y_NOI_DUNG, RONG - 60.0f, nut.y - 44 - Y_NOI_DUNG,
-                  coLoi ? sf::Color(255, 110, 120, (uint8_t)(120 + 100 * sin(g->t * 5))) : sf::Color(120, 140, 255, 90));
-        float wg = doRong(g->fontNut, goiYHien, 15);
-        veChu(g->fontNut, goiYHien, 15, (RONG - wg) / 2, nut.y - 32, sf::Color(170, 180, 220, 200));
-        veNut(nut, true, 1, 0.1f);
+        veKhungNoiDung(30.0f, Y_NOI_DUNG, RONG - 60.0f, nut.y - 42.0f - Y_NOI_DUNG,
+                       coLoi ? doTrong(MAU_DANGER, 0.5f) : MAU_BORDER);
+        float wg = doRong(g->fontNut, goiYHien, 13);
+        veChu(g->fontNut, goiYHien, 13, (RONG - wg) / 2, nut.y - 26, MAU_MUTED);
+        veNut(nut, true, 1.0f, 0.08f);
         ketThucKhung();
     }
 }
 
 } // namespace GiaoDien
-
-#endif // CHE_DO_CONSOLE
