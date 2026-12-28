@@ -357,7 +357,7 @@ bool laMaCode(const string &s)
 
 bool laChuoiTien(const string &s)
 {
-    return coChua(s, "VND") || coChua(s, " VND");
+    return coChua(s, "VND");
 }
 
 double chuyenSoThuc(const string &s)
@@ -813,11 +813,10 @@ enum KieuNoiDung
     ND_RONG,
     ND_HERO_CHAO,
     ND_THUC_DON,      // Lưới thẻ món ăn
-    ND_CHECKOUT,      // 2 cột: thông tin giao hàng + hóa đơn
     ND_HO_SO_LIST,    // Lưới thẻ nhân viên
     ND_THONG_KE,      // KPI cards + biểu đồ thanh ngang
     ND_NHAT_KY,       // Dòng thời gian audit log
-    ND_CHI_TIET,      // Thẻ chi tiết (đơn hàng, món, KH, NV, GD, giỏ hàng)
+    ND_CHI_TIET,      // Thẻ chi tiết (đơn hàng, giao hàng + hóa đơn, món, KH, NV, GD, giỏ hàng)
     ND_THONG_BAO,     // Hộp thông báo ngắn (thành công / lỗi / cảnh báo)
     ND_VAN_BAN        // Văn bản fallback được tô màu đẹp
 };
@@ -2035,11 +2034,46 @@ NoiDungDaPhanTich phanTichNoiDung(const string &raw)
         if (coKetQuaXacThuc && s == "Đang xác thực...")
             continue;
 
-        // Dòng nằm giữa khung kẻ tiêu đề (inTieuDe / khungTieuDe) -> luôn ưu tiên làm tiêu đề thẻ
-        bool laDongTieuDeKhung = (lineIdx + 1 < dongRaw.size() && laDuongKe(dongRaw[lineIdx + 1])) ||
-                                 (lineIdx > 0 && laDuongKe(dongRaw[lineIdx - 1]) && kq.tieuDeChiTiet.empty() &&
-                                  kq.truong.empty() && timDauHaiChamNgoaiNgoac(s) == string::npos);
-        if (laDongTieuDeKhung && kq.tieuDeChiTiet.empty() && timDauHaiChamNgoaiNgoac(s) == string::npos)
+        // Dòng tổng tiền hóa đơn / giỏ hàng
+        if (coChua(s, "TỔNG TIỀN:"))
+        {
+            size_t col = s.find(':');
+            if (col != string::npos) kq.tongTien = catKhoangTrang(s.substr(col + 1));
+            continue;
+        }
+
+        // Dòng món trong hóa đơn / giỏ hàng: "1. Matcha Latte | 2 x 50.000 = 100.000 VND"
+        // (Xét trước laDongTieuDeKhung để món nằm ngay trước đường kẻ ngang ──── không bao giờ bị nuốt làm tiêu đề)
+        if (s.find('|') != string::npos && s.find(" x ") != string::npos && s.find(" = ") != string::npos)
+        {
+            string so;
+            string sauSo = boSoThuTu(s, so);
+            vector<string> p = tachChuoi(sauSo, '|');
+            if (p.size() >= 2)
+            {
+                vector<string> pt = tachChuoi(p[1], '=');
+                DongHoaDon hd;
+                hd.stt = so.empty() ? to_string(kq.dsDongMon.size() + 1) : so;
+                hd.ten = catKhoangTrang(p[0]);
+                hd.chiTiet = catKhoangTrang(pt[0]);
+                hd.thanhTien = pt.size() >= 2 ? catKhoangTrang(pt[1]) : "";
+                kq.dsDongMon.push_back(hd);
+                continue;
+            }
+        }
+
+        if (coChua(s, "(Chưa có món)"))
+        {
+            kq.tieuDeBangMon = kq.tieuDeBangMon.empty() ? "CÁC MÓN ĐÃ CHỌN" : kq.tieuDeBangMon;
+            continue;
+        }
+
+        // Dòng nằm GIỮA 2 đường kẻ khung tiêu đề (inTieuDe / khungTieuDe) -> làm tiêu đề thẻ
+        bool laDongTieuDeKhung = (lineIdx > 0 && laDuongKe(dongRaw[lineIdx - 1])) &&
+                                 (lineIdx + 1 < dongRaw.size() && laDuongKe(dongRaw[lineIdx + 1])) &&
+                                 kq.tieuDeChiTiet.empty() && kq.truong.empty() && kq.dsDongMon.empty() &&
+                                 timDauHaiChamNgoaiNgoac(s) == string::npos;
+        if (laDongTieuDeKhung)
         {
             kq.tieuDeChiTiet = s;
             int mdTieuDe = 0;
@@ -2066,39 +2100,6 @@ NoiDungDaPhanTich phanTichNoiDung(const string &raw)
                 kq.dsThongDiep.push_back({mucDoDong, s});
             if (mucDoDong >= 2)
                 kq.canhBaoNhap = s;
-            continue;
-        }
-
-        // Dòng tổng tiền
-        if (coChua(s, "TỔNG TIỀN:"))
-        {
-            size_t col = s.find(':');
-            if (col != string::npos) kq.tongTien = catKhoangTrang(s.substr(col + 1));
-            continue;
-        }
-
-        // Dòng món trong hóa đơn/giỏ hàng: "1. Matcha Latte | 2 x 50.000 = 100.000 VND"
-        if (s.find('|') != string::npos && s.find('x') != string::npos && s.find('=') != string::npos)
-        {
-            string so;
-            string sauSo = boSoThuTu(s, so);
-            vector<string> p = tachChuoi(sauSo, '|');
-            if (p.size() >= 2)
-            {
-                vector<string> pt = tachChuoi(p[1], '=');
-                DongHoaDon hd;
-                hd.stt = so.empty() ? to_string(kq.dsDongMon.size() + 1) : so;
-                hd.ten = catKhoangTrang(p[0]);
-                hd.chiTiet = catKhoangTrang(pt[0]);
-                hd.thanhTien = pt.size() >= 2 ? catKhoangTrang(pt[1]) : "";
-                kq.dsDongMon.push_back(hd);
-                continue;
-            }
-        }
-
-        if (coChua(s, "(Chưa có món)"))
-        {
-            kq.tieuDeBangMon = kq.tieuDeBangMon.empty() ? "CÁC MÓN ĐÃ CHỌN" : kq.tieuDeBangMon;
             continue;
         }
 
@@ -2163,11 +2164,6 @@ NoiDungDaPhanTich phanTichNoiDung(const string &raw)
     for (const auto &td : kq.dsThongDiep)
         kq.mucDoTB = max(kq.mucDoTB, td.mucDo);
 
-    if (coChua(raw, "THÔNG TIN GIAO HÀNG") && (!kq.dsDongMon.empty() || !kq.tongTien.empty()))
-    {
-        kq.kieu = ND_CHECKOUT;
-        return kq;
-    }
     if (!kq.truong.empty() || !kq.dsDongMon.empty() || !kq.tongTien.empty())
     {
         if (kq.tieuDeChiTiet.empty() && kq.truong.empty())
@@ -2722,8 +2718,7 @@ float veLuoiThucDon(float x, float y, float w, float yTop, float yBottom, float 
         veHopBo(cardX + 18, cY + cardH - 46, cardW - 36, 1, 0, sf::Color(255, 255, 255, (uint8_t)(18 * a)));
 
         // Giá tiền màu vàng hổ phách lớn nổi bật
-        string giaGon = m.gia;
-        veChu(g->fontNut, sfU8(giaGon), 18, cardX + 18, cY + cardH - 36, doTrong(MAU_ACCENT, a), true);
+        veChu(g->fontNut, sfU8(m.gia), 18, cardX + 18, cY + cardH - 36, doTrong(MAU_ACCENT, a), true);
 
         // Trạng thái tồn kho góc phải
         sf::Color mcStock = MAU_SUCCESS;
@@ -3304,7 +3299,6 @@ void veKhungNoiDung(float x, float y, float w, float h, sf::Color vienMacDinh)
         totalH = veNhatKy(x + 2, drawY + 2, w - 16, yTop, yBottom, cuonVe, a);
         break;
 
-    case ND_CHECKOUT:
     case ND_CHI_TIET:
     {
         float yy = drawY - cuonVe + 2;

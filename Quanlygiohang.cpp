@@ -29,8 +29,7 @@ void GioHang::docTuDong(const string &dong)
         throw LoiDuLieu("giỏ hàng không có mã khách hàng: " + dong);
 
     maKhachHang = cac[0];
-    // File cũ có dạng maKH|R/U|0|món (4 cột): món nằm ở cột cuối. Dạng mới: maKH|món.
-    docChiTietTuChuoi(cac.size() >= 4 ? cac[3] : layTruong(cac, 1));
+    docChiTietTuChuoi(layTruong(cac, 1));
 }
 
 // ============================================================
@@ -144,14 +143,20 @@ bool QuanLyGioHang::tienHanhDatHang(const KhachHang &khachHang, int viTriGio, Qu
     ds.push_back("2. ✅ Xác nhận đặt hàng");
     ds.push_back("0. ⬅️ Quay lại");
 
+    auto moTaDatHang = [&]() -> string
+    {
+        string s = "\n  📦 THÔNG TIN GIAO HÀNG\n\n";
+        s += "  Người nhận : " + thongTin.tenNguoiNhan + "\n";
+        s += "  SĐT        : " + thongTin.soDienThoai + "\n";
+        s += "  Địa chỉ    : " + thongTin.diaChi + "\n";
+        s += "  Ghi chú    : " + (thongTin.ghiChu.empty() ? string("(không có)") : thongTin.ghiChu) + "\n\n";
+        s += kho.layTai(viTriGio).moTaChiTiet() + "\n";
+        return s;
+    };
+
     while (true)
     {
-        string noiDung = "\n  📦 THÔNG TIN GIAO HÀNG\n\n";
-        noiDung += "  Người nhận : " + thongTin.tenNguoiNhan + "\n";
-        noiDung += "  SĐT        : " + thongTin.soDienThoai + "\n";
-        noiDung += "  Địa chỉ    : " + thongTin.diaChi + "\n";
-        noiDung += "  Ghi chú    : " + (thongTin.ghiChu.empty() ? string("(không có)") : thongTin.ghiChu) + "\n\n";
-        noiDung += kho.layTai(viTriGio).moTaChiTiet() + "\n";
+        string noiDung = moTaDatHang();
 
         int chon = chonMenuMuiTen("", ds, 0, false, noiDung);
         if (chon == 2)
@@ -222,12 +227,7 @@ bool QuanLyGioHang::tienHanhDatHang(const KhachHang &khachHang, int viTriGio, Qu
                 return false;
 
             // Hiển thị tổng tiền mới trong bước xác nhận đặt hàng tiếp theo.
-            noiDung = "\n  📦 THÔNG TIN GIAO HÀNG\n\n";
-            noiDung += "  Người nhận : " + thongTin.tenNguoiNhan + "\n";
-            noiDung += "  SĐT        : " + thongTin.soDienThoai + "\n";
-            noiDung += "  Địa chỉ    : " + thongTin.diaChi + "\n";
-            noiDung += "  Ghi chú    : " + (thongTin.ghiChu.empty() ? string("(không có)") : thongTin.ghiChu) + "\n\n";
-            noiDung += gio.moTaChiTiet() + "\n";
+            noiDung = moTaDatHang();
         }
 
         if (!hoiXacNhan("XÁC NHẬN ĐẶT HÀNG? Đơn sẽ chờ quản lý xác nhận.", noiDung))

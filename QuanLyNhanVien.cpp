@@ -335,7 +335,8 @@ void QuanLyNhanVien::suaMotNhanVien(int viTri)
     }
 }
 
-void QuanLyNhanVien::suaNhanVien()
+void QuanLyNhanVien::chonVaXuLyNhanVien(const string &tieuDe, const string &loiNhac,
+                                        void (QuanLyNhanVien::*xuLy)(int))
 {
     xoaManHinh();
     if (kho.rong())
@@ -345,10 +346,9 @@ void QuanLyNhanVien::suaNhanVien()
         return;
     }
 
-    inTieuDe("✏️ SỬA NHÂN VIÊN");
-    string tuKhoa = nhapChuoi("  Nhập mã hoặc tên nhân viên cần sửa: ");
+    inTieuDe(tieuDe);
+    string tuKhoa = nhapChuoi(loiNhac);
     vector<int> ketQua = timViTriTheoTuKhoa(tuKhoa);
-
     if (ketQua.empty())
     {
         xoaManHinh();
@@ -359,7 +359,7 @@ void QuanLyNhanVien::suaNhanVien()
 
     if (ketQua.size() == 1)
     {
-        suaMotNhanVien(ketQua[0]);
+        (this->*xuLy)(ketQua[0]);
         return;
     }
 
@@ -372,8 +372,14 @@ void QuanLyNhanVien::suaNhanVien()
         int chon = chonTrongDanhSach("🔍 KẾT QUẢ TÌM KIẾM", nhan, 8);
         if (chon == -1)
             return;
-        suaMotNhanVien(ketQua[chon]);
+        (this->*xuLy)(ketQua[chon]);
     }
+}
+
+void QuanLyNhanVien::suaNhanVien()
+{
+    chonVaXuLyNhanVien("✏️ SỬA NHÂN VIÊN", "  Nhập mã hoặc tên nhân viên cần sửa: ",
+                       &QuanLyNhanVien::suaMotNhanVien);
 }
 
 void QuanLyNhanVien::timKiemNhanVien() const
@@ -388,11 +394,7 @@ void QuanLyNhanVien::timKiemNhanVien() const
 
     inTieuDe("🔍 TÌM KIẾM NHÂN VIÊN");
     string tuKhoa = nhapChuoi("  Nhập mã hoặc tên cần tìm: ");
-
-    // locViTri là hàm khuôn mẫu; đoạn [&tuKhoa](...) { ... } là lambda (hàm viết tại chỗ)
-    vector<int> ketQua = locViTri(kho.tatCa(), [&tuKhoa](const NhanVien &nv) {
-        return chuaTuKhoa(nv.layHoTen(), tuKhoa) || chuaTuKhoa(nv.layMaNhanVien(), tuKhoa);
-    });
+    vector<int> ketQua = timViTriTheoTuKhoa(tuKhoa);
 
     xoaManHinh();
     cout << "\n  🔍 KẾT QUẢ TÌM KIẾM \"" << tuKhoa << "\" — " << ketQua.size() << " kết quả\n\n";
@@ -493,42 +495,8 @@ void QuanLyNhanVien::quanLyTaiKhoanMotNhanVien(int viTri)
 
 void QuanLyNhanVien::quanLyTaiKhoan()
 {
-    xoaManHinh();
-    if (kho.rong())
-    {
-        cout << "\n  ⚠ Danh sách nhân viên đang trống.\n";
-        dungManHinh();
-        return;
-    }
-
-    inTieuDe("🔐 QUẢN LÝ TÀI KHOẢN ĐĂNG NHẬP");
-    string tuKhoa = nhapChuoi("  Nhập mã hoặc tên nhân viên: ");
-    vector<int> ketQua = timViTriTheoTuKhoa(tuKhoa);
-    if (ketQua.empty())
-    {
-        xoaManHinh();
-        cout << "\n  ❌ Không tìm thấy nhân viên phù hợp với \"" << tuKhoa << "\".\n";
-        dungManHinh();
-        return;
-    }
-
-    if (ketQua.size() == 1)
-    {
-        quanLyTaiKhoanMotNhanVien(ketQua[0]);
-        return;
-    }
-
-    while (true)
-    {
-        vector<string> nhan;
-        for (size_t i = 0; i < ketQua.size(); i++)
-            nhan.push_back(dongTomTatChon(kho.tatCa()[ketQua[i]]));
-
-        int chon = chonTrongDanhSach("🔍 KẾT QUẢ TÌM KIẾM", nhan, 8);
-        if (chon == -1)
-            return;
-        quanLyTaiKhoanMotNhanVien(ketQua[chon]);
-    }
+    chonVaXuLyNhanVien("🔐 QUẢN LÝ TÀI KHOẢN ĐĂNG NHẬP", "  Nhập mã hoặc tên nhân viên: ",
+                       &QuanLyNhanVien::quanLyTaiKhoanMotNhanVien);
 }
 
 void QuanLyNhanVien::hienThiMenu(const NguoiDung &nguoiDung)

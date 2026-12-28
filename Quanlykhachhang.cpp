@@ -69,8 +69,7 @@ void KhachHang::docTuDong(const string &dong)
     datHoTen(cac[3]);
     soDienThoai = cac[4];
     diaChi = cac[5];
-    // Đọc được cả file cũ (có cột điểm) lẫn file mới (đã bỏ cột điểm).
-    taiKhoanBiKhoa = (cac.size() >= 8 ? cac[7] : cac[6]) == "1";
+    taiKhoanBiKhoa = (cac[6] == "1");
     datVaiTro(KHACH_HANG);
 }
 

@@ -322,7 +322,6 @@ void QuanLyDonHang::taoDonTaiQuay(const NguoiDung &nguoiDung)
         xoaManHinh();
         inTieuDe("➕ TẠO ĐƠN TẠI QUẦY");
         don->datSoBan(nhapChuoi("  Số bàn (Enter nếu mang đi): ", true, "|"));
-        don->datGhiChu(nhapChuoi("  Ghi chú (có thể bỏ trống): ", true, "|"));
         qlMonAn.chonMonDeDat(*don);
     }
     catch (...)

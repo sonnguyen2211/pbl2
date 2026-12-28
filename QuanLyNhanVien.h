@@ -67,6 +67,8 @@ private:
     string nhapTenDangNhapMoi(const string &macDinh) const;
     string dongTomTatChon(const NhanVien &nv) const;
     vector<int> timViTriTheoTuKhoa(const string &tuKhoa) const;
+    void chonVaXuLyNhanVien(const string &tieuDe, const string &loiNhac,
+                            void (QuanLyNhanVien::*xuLy)(int));
 
     void themNhanVien();
     void suaMotNhanVien(int viTri);
