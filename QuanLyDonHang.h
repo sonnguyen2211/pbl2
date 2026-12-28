@@ -64,6 +64,8 @@ private:
     void thanhToanDon(DonHang &don);
     void suaDon(DonHang &don);
     void huyDon(DonHang &don);
+    void luuDonMoi(DonHang *don);
+    void taoDonTaiQuay(const NguoiDung &nguoiDung);
 
     void manHinhChiTiet(int viTri, const NguoiDung &nguoiDung);
     void manHinhDanhSach(int boLoc, const NguoiDung &nguoiDung); // boLoc = 0: tất cả, ngược lại là 1 trạng thái
@@ -71,7 +73,6 @@ private:
 public:
     explicit QuanLyDonHang(QuanLyMonAn &monAnDungChung);
 
-    void taoDonTaiQuay(const NguoiDung &nguoiDung);
     string taoDonOnline(const KhachHang &khachHang, const GioHang &gio, const ThongTinGiaoHang &thongTin);
 
     void xemDonCuaToi(const KhachHang &khachHang); // khách xem đơn của mình, hủy được khi còn chờ xác nhận

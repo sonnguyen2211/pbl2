@@ -19,6 +19,9 @@ struct ChiTietDonHang
     double thanhTien() const { return donGia * soLuong; }
 };
 
+// Tổng số lượng của món có mã maMon trong một danh sách dòng món
+int soLuongTrongDs(const vector<ChiTietDonHang> &ds, const string &maMon);
+
 // ============================================================
 // CLASS DANHSACHMON - lớp CHA chứa "danh sách các món đã chọn + tổng tiền".
 // GioHang (khách chọn trước khi đặt) và DonHang (đơn đã đặt) cùng kế thừa lớp này

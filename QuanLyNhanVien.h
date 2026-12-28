@@ -65,11 +65,15 @@ private:
 
     bool laChinhMinh(int viTri) const;
     string nhapTenDangNhapMoi(const string &macDinh) const;
+    string dongTomTatChon(const NhanVien &nv) const;
+    vector<int> timViTriTheoTuKhoa(const string &tuKhoa) const;
 
     void themNhanVien();
+    void suaMotNhanVien(int viTri);
     void suaNhanVien();
     void timKiemNhanVien() const;
     void xemDanhSach() const;
+    void quanLyTaiKhoanMotNhanVien(int viTri);
     void quanLyTaiKhoan();
 
 public:

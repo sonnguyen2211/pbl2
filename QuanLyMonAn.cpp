@@ -35,6 +35,16 @@ static vector<string> layDanhSachNhom()
     return ds;
 }
 
+// Tiền tố mã món tự động theo loại món: A = Khai vị, B = Món chính, C = Đồ uống, D = Tráng miệng
+static string tienToTheoNhomMon(const string &nhom)
+{
+    if (nhom == "Khai vị")     return "A";
+    if (nhom == "Món chính")   return "B";
+    if (nhom == "Đồ uống")     return "C";
+    if (nhom == "Tráng miệng") return "D";
+    return "A";
+}
+
 static vector<string> layDanhSachDonVi()
 {
     vector<string> ds;
@@ -44,16 +54,6 @@ static vector<string> layDanhSachDonVi()
     ds.push_back("Chai/Lon");
     ds.push_back("Dĩa/Đĩa");
     return ds;
-}
-
-// Tổng số lượng của món có mã maMon trong danh sách các dòng món
-static int soLuongTrongDs(const vector<ChiTietDonHang> &ds, const string &maMon)
-{
-    int tong = 0;
-    for (size_t i = 0; i < ds.size(); i++)
-        if (ds[i].maMon == maMon)
-            tong += ds[i].soLuong;
-    return tong;
 }
 
 // ============================================================
@@ -347,27 +347,36 @@ void QuanLyMonAn::chonMonDeDat(DanhSachMon &danhSach, const vector<ChiTietDonHan
 // ============================================================
 void QuanLyMonAn::themMon()
 {
-    string ma;
-    while (true)
-    {
-        xoaManHinh();
-        inTieuDe("➕ THÊM MÓN MỚI — THÔNG TIN CƠ BẢN");
-        ma = nhapChuoi("  Mã món (VD: P001, C002): ");
-        if (kho.timViTri(ma) == -1)
-            break;
-        cout << "\n  ❌ Mã \"" << ma << "\" đã tồn tại!\n";
-        dungManHinh();
-    }
-    string ten = nhapChuoi("  Tên món: ");
-
     vector<string> dsNhom = layDanhSachNhom();
-    int vtNhom = chonMenuMuiTen("➕ THÊM MÓN — Chọn nhóm cho \"" + ten + "\"", danhSoMuc(dsNhom));
+    vector<string> menuNhom;
+    for (size_t i = 0; i < dsNhom.size(); i++)
+    {
+        string maDuKien = taoMaMoi(tienToTheoNhomMon(dsNhom[i]), 3, kho);
+        menuNhom.push_back(to_string(i + 1) + ". " + dsNhom[i] + " (Mã: " + maDuKien + ")");
+    }
+    menuNhom.push_back("0. ⬅️ Quay lại");
+
+    int vtNhom = chonMenuMuiTen("➕ THÊM MÓN MỚI — CHỌN LOẠI MÓN", menuNhom);
+    if (vtNhom < 0 || vtNhom == (int)dsNhom.size())
+        return;
+
+    string nhomChon = dsNhom[vtNhom];
+    string ma = taoMaMoi(tienToTheoNhomMon(nhomChon), 3, kho);
+
+    xoaManHinh();
+    inTieuDe("➕ THÊM MÓN MỚI — THÔNG TIN CƠ BẢN");
+    cout << "  Mã món (tự động): " << ma << "\n";
+    cout << "  Nhóm món: " << nhomChon << "\n";
+    string ten = nhapChuoi("  Tên món: ");
 
     vector<string> dsDonVi = layDanhSachDonVi();
     int vtDonVi = chonMenuMuiTen("➕ THÊM MÓN — ĐƠN VỊ TÍNH", danhSoMuc(dsDonVi));
 
     xoaManHinh();
     inTieuDe("➕ THÊM MÓN MỚI — GIÁ, SỐ LƯỢNG VÀ MÔ TẢ");
+    cout << "  Mã món (tự động): " << ma << "\n";
+    cout << "  Tên món: " << ten << "\n";
+    cout << "  Nhóm món: " << nhomChon << " (" << dsDonVi[vtDonVi] << ")\n";
     double gia = nhapSo<double>("  Giá bán (VND): ", 0.0, 1000000000.0);
     int soLuong = nhapSo<int>("  Số lượng nhập kho ban đầu: ", 0, 1000000);
     string moTaMon = nhapChuoi("  Mô tả món (có thể bỏ trống): ", true, "|");
@@ -378,7 +387,7 @@ void QuanLyMonAn::themMon()
     dsTrangThai.push_back("3. Ngừng kinh doanh");
     int trangThai = chonMenuMuiTen("Chọn trạng thái kinh doanh", dsTrangThai) + 1;
 
-    MonAn monMoi(ma, ten, dsNhom[vtNhom], gia);
+    MonAn monMoi(ma, ten, nhomChon, gia);
     monMoi.datDonViTinh(dsDonVi[vtDonVi]);
     monMoi.datSoLuongBan(soLuong);
     monMoi.datMoTa(moTaMon);

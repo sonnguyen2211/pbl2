@@ -12,16 +12,9 @@ NhatKyHeThong &NhatKyHeThong::layThucThe()
 
 void NhatKyHeThong::ghi(const string &loai, const string &noiDung)
 {
-    try
-    {
-        ofstream f(duongDan.c_str(), ios::app); // ios::app = ghi nối thêm vào cuối file
-        if (f.is_open())
-            f << ngayGioHienTai() << " | " << loai << " | " << noiDung << "\n";
-    }
-    catch (...)
-    {
-        // Cố ý bỏ qua: nhật ký là việc phụ
-    }
+    ofstream f(duongDan.c_str(), ios::app); // ios::app = ghi nối thêm vào cuối file
+    if (f.is_open())
+        f << ngayGioHienTai() << " | " << loai << " | " << noiDung << "\n";
 }
 
 vector<string> NhatKyHeThong::docGanDay(int soDong) const

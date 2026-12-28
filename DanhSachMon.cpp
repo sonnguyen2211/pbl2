@@ -5,6 +5,15 @@
 #include <stdexcept>
 using namespace std;
 
+int soLuongTrongDs(const vector<ChiTietDonHang> &ds, const string &maMon)
+{
+    int tong = 0;
+    for (size_t i = 0; i < ds.size(); i++)
+        if (ds[i].maMon == maMon)
+            tong += ds[i].soLuong;
+    return tong;
+}
+
 const vector<ChiTietDonHang> &DanhSachMon::layChiTiet() const { return chiTiet; }
 bool DanhSachMon::rong() const { return chiTiet.empty(); }
 

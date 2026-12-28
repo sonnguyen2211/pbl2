@@ -14,7 +14,7 @@ string GioHang::layMa() const { return maKhachHang; }
 
 string GioHang::moTa() const
 {
-    return "\n  🛒 GIỎ HÀNG CỦA " + maKhachHang + "\n\n" + moTaChiTiet();
+    return "\n  🛒 GIỎ HÀNG CỦA TÔI (" + maKhachHang + ")\n\n" + moTaChiTiet();
 }
 
 string GioHang::chuyenThanhDong() const
@@ -100,8 +100,7 @@ void QuanLyGioHang::xemGioHang(const KhachHang &khachHang, QuanLyDonHang &qlDonH
     while (true)
     {
         GioHang &gio = kho.layTai(viTri);
-        string noiDung = "\n  🛒 GIỎ HÀNG CỦA TÔI\n\n" + gio.moTaChiTiet() + "\n";
-        int chon = chonMenuMuiTen("💡 THAO TÁC GIỎ HÀNG", dsThaoTac, 0, true, noiDung);
+        int chon = chonMenuMuiTen("💡 THAO TÁC GIỎ HÀNG", dsThaoTac, 0, true, gio.moTa() + "\n");
 
         if (chon == -1 || chon == 3)
             return;

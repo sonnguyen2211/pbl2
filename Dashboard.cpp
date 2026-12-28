@@ -22,13 +22,6 @@ static void thongBaoDangXuat()
     dungManHinh();
 }
 
-// Mọi lỗi nghiệp vụ trong menu được bắt ở đây: báo cho người dùng rồi cho họ chọn tiếp.
-// (LoiNhap - hết dữ liệu nhập - không bắt, để chương trình dừng ở main.)
-static void baoLoi(const exception &e)
-{
-    hienThiLoi(e.what());
-}
-
 // ============================================================
 // MENU QUẢN LÝ
 // ============================================================
@@ -184,11 +177,11 @@ void MenuKhachHang::chay(const NguoiDung &nguoiDung)
         }
         catch (const LoiNghiepVu &e)
         {
-            baoLoi(e);
+            hienThiLoi(e.what());
         }
         catch (const logic_error &e)
         {
-            baoLoi(e);
+            hienThiLoi(e.what());
         }
     }
 }
@@ -234,7 +227,7 @@ void Dashboard::chay()
         }
         catch (const LoiNghiepVu &e)
         {
-            baoLoi(e);
+            hienThiLoi(e.what());
         }
         catch (...)
         {

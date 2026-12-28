@@ -122,6 +122,7 @@ public:
     }
 
     T &layTai(int viTri) { return ds.at(viTri); }
+    string layMaTai(size_t viTri) const { return ds[viTri].layMa(); }
     const vector<T> &tatCa() const { return ds; }
     bool rong() const { return ds.empty(); }
 };
@@ -235,24 +236,51 @@ public:
     }
 
     T &layTai(int viTri) { return *ds.at(viTri); }
+    string layMaTai(size_t viTri) const { return ds[viTri]->layMa(); }
     const vector<T *> &tatCa() const { return ds; }
 };
 
 // ============================================================
-// KHUÔN MẪU HÀM: tạo mã mới dạng <tiền tố><số thứ tự>, ví dụ KH001, DH0001, GD0001.
-// Dùng được cho cả KhoDuLieu<T> lẫn KhoConTro<T> vì cả hai đều có tatCa() và timViTri().
+// KHUÔN MẪU HÀM: tạo mã mới dạng <tiền tố><số thứ tự>, ví dụ A001..D001, NV001, KH001, DH0001, GD0001.
+// Số phía sau được tính bằng (số lớn nhất hiện có của đúng tiền tố đó + 1), đảm bảo tăng tuần tự.
+// Dùng được cho cả KhoDuLieu<T> (lưu giá trị) lẫn KhoConTro<T> (lưu con trỏ).
 // ============================================================
 template <typename Kho>
 string taoMaMoi(const string &tienTo, int soChuSo, const Kho &kho)
 {
-    int soThuTu = (int)kho.tatCa().size() + 1;
+    int soLonNhat = 0;
+    size_t soPhanTu = kho.tatCa().size();
+    for (size_t i = 0; i < soPhanTu; i++)
+    {
+        string ma = kho.layMaTai(i);
+        if (ma.size() <= tienTo.size() || ma.compare(0, tienTo.size(), tienTo) != 0)
+            continue;
+
+        bool toanChuSo = true;
+        int giaTri = 0;
+        for (size_t k = tienTo.size(); k < ma.size(); k++)
+        {
+            unsigned char ch = (unsigned char)ma[k];
+            if (ch < '0' || ch > '9')
+            {
+                toanChuSo = false;
+                break;
+            }
+            if (giaTri <= 100000000)
+                giaTri = giaTri * 10 + (ch - '0');
+        }
+        if (toanChuSo && giaTri > soLonNhat)
+            soLonNhat = giaTri;
+    }
+
+    int soThuTu = soLonNhat + 1;
     while (true)
     {
         ostringstream oss;
         oss << tienTo << setw(soChuSo) << setfill('0') << soThuTu;
         if (kho.timViTri(oss.str()) == -1)
             return oss.str();
-        soThuTu++; // trùng thì thử số kế tiếp
+        soThuTu++;
     }
 }
 

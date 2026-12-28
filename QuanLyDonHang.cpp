@@ -125,16 +125,6 @@ void QuanLyDonHang::thanhToanDon(DonHang &don)
     dungManHinh();
 }
 
-// Số lượng của món maMon trong danh sách các dòng món
-static int soLuongTrongDs(const vector<ChiTietDonHang> &ds, const string &maMon)
-{
-    int tong = 0;
-    for (size_t i = 0; i < ds.size(); i++)
-        if (ds[i].maMon == maMon)
-            tong += ds[i].soLuong;
-    return tong;
-}
-
 void QuanLyDonHang::suaDon(DonHang &don)
 {
     // Các món này đã được trừ kho khi đặt đơn. Khi sửa, số lượng tối đa của 1 món = kho hiện có + phần đơn đang giữ.
@@ -296,6 +286,30 @@ void QuanLyDonHang::manHinhDanhSach(int boLoc, const NguoiDung &nguoiDung)
 // ============================================================
 // TẠO ĐƠN
 // ============================================================
+void QuanLyDonHang::luuDonMoi(DonHang *don)
+{
+    vector<ChiTietDonHang> cacMon = don->layChiTiet();
+    vector<ChiTietDonHang> khongCoMon;
+    try
+    {
+        qlMonAn.capNhatKho(khongCoMon, cacMon); // trừ kho; không đủ hàng thì ném LoiHetHang
+    }
+    catch (...)
+    {
+        delete don;
+        throw;
+    }
+    try
+    {
+        kho.them(don); // từ đây kho giữ và tự delete con trỏ này (kể cả khi lỗi)
+    }
+    catch (...)
+    {
+        qlMonAn.capNhatKho(cacMon, khongCoMon); // lưu đơn lỗi thì trả hàng về kho
+        throw;
+    }
+}
+
 void QuanLyDonHang::taoDonTaiQuay(const NguoiDung &nguoiDung)
 {
     DonHangTaiQuay *don = new DonHangTaiQuay();
@@ -333,26 +347,7 @@ void QuanLyDonHang::taoDonTaiQuay(const NguoiDung &nguoiDung)
     }
 
     string ma = don->layMaDon();
-    vector<ChiTietDonHang> cacMon = don->layChiTiet();
-    vector<ChiTietDonHang> khongCoMon;
-    try
-    {
-        qlMonAn.capNhatKho(khongCoMon, cacMon); // trừ kho; không đủ hàng thì ném LoiHetHang
-    }
-    catch (...)
-    {
-        delete don;
-        throw;
-    }
-    try
-    {
-        kho.them(don); // từ đây kho giữ và tự delete con trỏ này (kể cả khi lỗi)
-    }
-    catch (...)
-    {
-        qlMonAn.capNhatKho(cacMon, khongCoMon); // lưu đơn lỗi thì trả hàng về kho
-        throw;
-    }
+    luuDonMoi(don);
     NhatKyHeThong::layThucThe().ghi("DON_HANG", "Tạo đơn tại quầy " + ma + " bởi " + nguoiDung.layHoTen());
     xoaManHinh();
     cout << "\n  ✅ Đã tạo đơn " << ma << " (trạng thái: đã xác nhận, chờ thanh toán).\n";
@@ -370,25 +365,7 @@ string QuanLyDonHang::taoDonOnline(const KhachHang &khachHang, const GioHang &gi
     don->datChiTiet(gio.layChiTiet());
 
     string ma = don->layMaDon();
-    vector<ChiTietDonHang> khongCoMon;
-    try
-    {
-        qlMonAn.capNhatKho(khongCoMon, gio.layChiTiet()); // đặt hàng thì trừ kho
-    }
-    catch (...)
-    {
-        delete don;
-        throw;
-    }
-    try
-    {
-        kho.them(don); // kho nhận quyền sở hữu con trỏ
-    }
-    catch (...)
-    {
-        qlMonAn.capNhatKho(gio.layChiTiet(), khongCoMon);
-        throw;
-    }
+    luuDonMoi(don);
     NhatKyHeThong::layThucThe().ghi("DON_HANG", "Khách " + khachHang.layMaKhachHang() + " đặt đơn online " + ma);
     return ma;
 }

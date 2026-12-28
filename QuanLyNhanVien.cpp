@@ -116,6 +116,23 @@ bool QuanLyNhanVien::laChinhMinh(int viTri) const
     return kho.tatCa()[viTri].layTenDangNhap() == tenDangNhapHienTai;
 }
 
+string QuanLyNhanVien::dongTomTatChon(const NhanVien &nv) const
+{
+    string sdt = nv.laySoDienThoai().empty() ? "(chưa có SĐT)" : nv.laySoDienThoai();
+    string dong = nv.layMaNhanVien() + " | " + nv.layHoTen() + " | " + nv.layTenVaiTro() + " | " + sdt;
+    if (nv.laDangBiKhoa())
+        dong += " | 🔒 khóa";
+    return dong;
+}
+
+vector<int> QuanLyNhanVien::timViTriTheoTuKhoa(const string &tuKhoa) const
+{
+    return locViTri(kho.tatCa(), [&tuKhoa](const NhanVien &nv) {
+        return chuaTuKhoa(nv.layHoTen(), tuKhoa) || chuaTuKhoa(nv.layMaNhanVien(), tuKhoa)
+            || (!nv.laySoDienThoai().empty() && chuaTuKhoa(nv.laySoDienThoai(), tuKhoa));
+    });
+}
+
 string QuanLyNhanVien::nhapTenDangNhapMoi(const string &macDinh) const
 {
     QuanLyDangNhap qlDangNhap;
@@ -134,17 +151,10 @@ string QuanLyNhanVien::nhapTenDangNhapMoi(const string &macDinh) const
 
 void QuanLyNhanVien::themNhanVien()
 {
-    string ma;
-    while (true)
-    {
-        xoaManHinh();
-        inTieuDe("➕ THÊM NHÂN VIÊN");
-        ma = nhapChuoi("  Mã nhân viên (VD: NV002): ");
-        if (kho.timViTri(ma) == -1)
-            break;
-        cout << "\n  ❌ Mã \"" << ma << "\" đã tồn tại!\n";
-        dungManHinh();
-    }
+    string ma = taoMaMoi("NV", 3, kho);
+    xoaManHinh();
+    inTieuDe("➕ THÊM NHÂN VIÊN");
+    cout << "  Mã nhân viên (tự động): " << ma << "\n";
 
     string hoTen = nhapChuoi("  Họ và tên: ");
 
@@ -194,25 +204,8 @@ void QuanLyNhanVien::themNhanVien()
     dungManHinh();
 }
 
-void QuanLyNhanVien::suaNhanVien()
+void QuanLyNhanVien::suaMotNhanVien(int viTri)
 {
-    xoaManHinh();
-    if (kho.rong())
-    {
-        cout << "\n  ⚠ Danh sách nhân viên đang trống.\n";
-        dungManHinh();
-        return;
-    }
-
-    inTieuDe("✏️ SỬA NHÂN VIÊN");
-    string ma = nhapChuoi("  Nhập mã nhân viên cần sửa: ");
-    int viTri = kho.timViTri(ma);
-    if (viTri == -1)
-    {
-        hienThiLoi("Không tìm thấy nhân viên có mã \"" + ma + "\"!");
-        return;
-    }
-
     vector<string> dsSua;
     dsSua.push_back("1. Sửa họ tên");
     dsSua.push_back("2. Sửa số điện thoại");
@@ -223,6 +216,7 @@ void QuanLyNhanVien::suaNhanVien()
     dsSua.push_back("0. Hoàn tất");
 
     bool tiepTuc = true;
+    bool daThayDoi = false;
     while (tiepTuc)
     {
         NhanVien &nv = kho.layTai(viTri);
@@ -236,6 +230,7 @@ void QuanLyNhanVien::suaNhanVien()
             xoaManHinh();
             cout << "\n  Họ tên hiện tại: " << nv.layHoTen() << "\n";
             nv.doiHoTen(nhapChuoi("  Họ tên mới: "));
+            daThayDoi = true;
             cout << "\n  ✅ Đã cập nhật họ tên!\n";
             dungManHinh();
             break;
@@ -252,6 +247,7 @@ void QuanLyNhanVien::suaNhanVien()
                 cout << "  ⚠ Số điện thoại phải gồm đúng 10 chữ số!\n";
             }
             nv.datSoDienThoai(sdt);
+            daThayDoi = true;
             cout << "\n  ✅ Đã cập nhật số điện thoại!\n";
             dungManHinh();
             break;
@@ -260,6 +256,7 @@ void QuanLyNhanVien::suaNhanVien()
             xoaManHinh();
             cout << "\n  Địa chỉ hiện tại: " << nv.layDiaChi() << "\n";
             nv.datDiaChi(nhapChuoi("  Địa chỉ mới: ", false, "|"));
+            daThayDoi = true;
             cout << "\n  ✅ Đã cập nhật địa chỉ!\n";
             dungManHinh();
             break;
@@ -275,6 +272,7 @@ void QuanLyNhanVien::suaNhanVien()
             dsVaiTro.push_back("2. Phục vụ (kiêm thu ngân)");
             int vt = chonMenuMuiTen("💼 CHỌN VAI TRÒ MỚI", dsVaiTro, (int)nv.layVaiTro() - 1);
             nv.doiVaiTro((VaiTro)(vt + 1));
+            daThayDoi = true;
             xoaManHinh();
             cout << "\n  ✅ Đã đổi vai trò thành: " << nv.layTenVaiTro() << "\n";
             dungManHinh();
@@ -289,6 +287,7 @@ void QuanLyNhanVien::suaNhanVien()
             else
             {
                 nv.doiMatKhau(nhapChuoi("\n  Nhập mật khẩu mới: "));
+                daThayDoi = true;
                 cout << "\n  ✅ Đã đổi mật khẩu!\n";
             }
             dungManHinh();
@@ -303,6 +302,7 @@ void QuanLyNhanVien::suaNhanVien()
                     break;
                 }
                 nv.datChoPhepDangNhap(false);
+                daThayDoi = true;
                 cout << "\n  ✅ Đã tắt quyền đăng nhập.\n";
             }
             else
@@ -315,6 +315,7 @@ void QuanLyNhanVien::suaNhanVien()
                     nv.datTaiKhoan(tdn, mk);
                 }
                 nv.datChoPhepDangNhap(true);
+                daThayDoi = true;
                 cout << "\n  ✅ Đã bật quyền đăng nhập.\n";
             }
             dungManHinh();
@@ -325,10 +326,54 @@ void QuanLyNhanVien::suaNhanVien()
         }
     }
 
-    kho.ghiFile();
+    if (daThayDoi)
+    {
+        kho.ghiFile();
+        xoaManHinh();
+        cout << "\n  ✅ Đã lưu các thay đổi!\n";
+        dungManHinh();
+    }
+}
+
+void QuanLyNhanVien::suaNhanVien()
+{
     xoaManHinh();
-    cout << "\n  ✅ Đã lưu các thay đổi!\n";
-    dungManHinh();
+    if (kho.rong())
+    {
+        cout << "\n  ⚠ Danh sách nhân viên đang trống.\n";
+        dungManHinh();
+        return;
+    }
+
+    inTieuDe("✏️ SỬA NHÂN VIÊN");
+    string tuKhoa = nhapChuoi("  Nhập mã hoặc tên nhân viên cần sửa: ");
+    vector<int> ketQua = timViTriTheoTuKhoa(tuKhoa);
+
+    if (ketQua.empty())
+    {
+        xoaManHinh();
+        cout << "\n  ❌ Không tìm thấy nhân viên phù hợp với \"" << tuKhoa << "\".\n";
+        dungManHinh();
+        return;
+    }
+
+    if (ketQua.size() == 1)
+    {
+        suaMotNhanVien(ketQua[0]);
+        return;
+    }
+
+    while (true)
+    {
+        vector<string> nhan;
+        for (size_t i = 0; i < ketQua.size(); i++)
+            nhan.push_back(dongTomTatChon(kho.tatCa()[ketQua[i]]));
+
+        int chon = chonTrongDanhSach("🔍 KẾT QUẢ TÌM KIẾM", nhan, 8);
+        if (chon == -1)
+            return;
+        suaMotNhanVien(ketQua[chon]);
+    }
 }
 
 void QuanLyNhanVien::timKiemNhanVien() const
@@ -383,25 +428,8 @@ void QuanLyNhanVien::xemDanhSach() const
     dungManHinh();
 }
 
-void QuanLyNhanVien::quanLyTaiKhoan()
+void QuanLyNhanVien::quanLyTaiKhoanMotNhanVien(int viTri)
 {
-    xoaManHinh();
-    if (kho.rong())
-    {
-        cout << "\n  ⚠ Danh sách nhân viên đang trống.\n";
-        dungManHinh();
-        return;
-    }
-
-    inTieuDe("🔐 QUẢN LÝ TÀI KHOẢN ĐĂNG NHẬP");
-    string ma = nhapChuoi("  Nhập mã nhân viên: ");
-    int viTri = kho.timViTri(ma);
-    if (viTri == -1)
-    {
-        hienThiLoi("Không tìm thấy nhân viên có mã \"" + ma + "\"!");
-        return;
-    }
-
     vector<string> dsMenu;
     dsMenu.push_back("1. Đổi mật khẩu");
     dsMenu.push_back("2. Khóa tài khoản");
@@ -428,6 +456,7 @@ void QuanLyNhanVien::quanLyTaiKhoan()
             else
             {
                 nv.doiMatKhau(nhapChuoi("\n  Nhập mật khẩu mới: "));
+                kho.ghiFile();
                 cout << "\n  ✅ Đã đổi mật khẩu!\n";
             }
             dungManHinh();
@@ -443,12 +472,14 @@ void QuanLyNhanVien::quanLyTaiKhoan()
                 nv.datTaiKhoanBiKhoa(true);
             else
                 nv.datChoPhepDangNhap(false);
+            kho.ghiFile();
             xoaManHinh();
             cout << "\n  ✅ Đã cập nhật tài khoản!\n";
             dungManHinh();
             break;
         case 2:
             nv.datTaiKhoanBiKhoa(false);
+            kho.ghiFile();
             xoaManHinh();
             cout << "\n  ✅ Đã mở khóa tài khoản!\n";
             dungManHinh();
@@ -458,8 +489,46 @@ void QuanLyNhanVien::quanLyTaiKhoan()
             break;
         }
     }
+}
 
-    kho.ghiFile();
+void QuanLyNhanVien::quanLyTaiKhoan()
+{
+    xoaManHinh();
+    if (kho.rong())
+    {
+        cout << "\n  ⚠ Danh sách nhân viên đang trống.\n";
+        dungManHinh();
+        return;
+    }
+
+    inTieuDe("🔐 QUẢN LÝ TÀI KHOẢN ĐĂNG NHẬP");
+    string tuKhoa = nhapChuoi("  Nhập mã hoặc tên nhân viên: ");
+    vector<int> ketQua = timViTriTheoTuKhoa(tuKhoa);
+    if (ketQua.empty())
+    {
+        xoaManHinh();
+        cout << "\n  ❌ Không tìm thấy nhân viên phù hợp với \"" << tuKhoa << "\".\n";
+        dungManHinh();
+        return;
+    }
+
+    if (ketQua.size() == 1)
+    {
+        quanLyTaiKhoanMotNhanVien(ketQua[0]);
+        return;
+    }
+
+    while (true)
+    {
+        vector<string> nhan;
+        for (size_t i = 0; i < ketQua.size(); i++)
+            nhan.push_back(dongTomTatChon(kho.tatCa()[ketQua[i]]));
+
+        int chon = chonTrongDanhSach("🔍 KẾT QUẢ TÌM KIẾM", nhan, 8);
+        if (chon == -1)
+            return;
+        quanLyTaiKhoanMotNhanVien(ketQua[chon]);
+    }
 }
 
 void QuanLyNhanVien::hienThiMenu(const NguoiDung &nguoiDung)

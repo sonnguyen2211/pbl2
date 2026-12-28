@@ -92,11 +92,7 @@ T nhapSo(const string &loiNhac, T tu, T den)
 
             return giaTri;
         }
-        catch (const invalid_argument &e)
-        {
-            cout << "  ⚠ " << e.what() << ", vui lòng nhập lại.\n";
-        }
-        catch (const out_of_range &e)
+        catch (const logic_error &e) // bắt cả invalid_argument lẫn out_of_range
         {
             cout << "  ⚠ " << e.what() << ", vui lòng nhập lại.\n";
         }

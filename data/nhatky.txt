@@ -118,3 +118,33 @@ Hãy sửa giỏ hàng rồi thử đặt lại.
 2026-12-27 17:58 | DANG_NHAP | admin (QUẢN LÝ)
 2026-12-27 17:58 | DANG_NHAP | admin (QUẢN LÝ)
 2026-12-27 18:18 | DANG_NHAP_SAI | admin
+2026-12-28 10:43 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-28 10:46 | DANG_NHAP | Asahi neko-chan (KHÁCH HÀNG)
+2026-12-28 10:59 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-28 11:00 | DANG_NHAP_SAI | Asahi neko-chan
+2026-12-28 11:00 | DANG_NHAP_SAI | As
+2026-12-28 11:00 | DANG_NHAP | Asahi neko-chan (KHÁCH HÀNG)
+2026-12-28 11:00 | DANG_NHAP_SAI | 3435
+2026-12-28 11:04 | DANG_NHAP | Asahi neko-chan (KHÁCH HÀNG)
+2026-12-28 11:08 | DON_HANG | Khách KH002 đặt đơn online DH0010
+2026-12-28 11:08 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-28 11:08 | DON_HANG | DH0010: ⏳ Chờ quản lý xác nhận -> ⛔ Bị từ chối
+2026-12-28 11:09 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-28 11:11 | DANG_NHAP_SAI | jcqajf
+2026-12-28 11:12 | DANG_NHAP_SAI | Asahi neko-chan
+2026-12-28 11:13 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-28 11:28 | DANG_NHAP_SAI | efvewf
+2026-12-28 11:29 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-28 11:29 | DANG_NHAP | Asahi neko-chan (KHÁCH HÀNG)
+2026-12-28 11:30 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-28 11:31 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-28 11:31 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-28 11:32 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-28 11:33 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-28 15:40 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-28 15:43 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-28 15:46 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-28 15:50 | DANG_NHAP_SAI | admin1
+2026-12-28 15:54 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-28 16:06 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-28 16:07 | DANG_NHAP | admin (QUẢN LÝ)
