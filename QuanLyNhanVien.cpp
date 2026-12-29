@@ -192,7 +192,7 @@ void QuanLyNhanVien::themNhanVien()
     string xemTruoc = "\n  📋 XÁC NHẬN THÔNG TIN NHÂN VIÊN\n\n" + nvMoi.moTa() + "\n";
     if (hoiXacNhan("BẠN CÓ MUỐN LƯU NHÂN VIÊN NÀY KHÔNG?", xemTruoc))
     {
-        kho.them(nvMoi); // có thể ném LoiTrungMa hoặc LoiFile -> hienThiMenu sẽ bắt
+        kho.them(nvMoi); // có thể ném LoiFile -> hienThiMenu sẽ bắt
         xoaManHinh();
         cout << "\n  ✅ Thêm nhân viên thành công!\n";
     }
@@ -529,7 +529,7 @@ void QuanLyNhanVien::hienThiMenu(const NguoiDung &nguoiDung)
             case 4: quanLyTaiKhoan(); break;
             }
         }
-        catch (const LoiNghiepVu &e) // LoiFile, LoiDuLieu, LoiTrungMa
+        catch (const LoiNghiepVu &e) // LoiFile, LoiDuLieu
         {
             hienThiLoi(e.what());
         }

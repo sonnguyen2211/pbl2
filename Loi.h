@@ -14,7 +14,6 @@ using namespace std;
 //           └── LoiNghiepVu   : lỗi có thể xử lý, báo người dùng rồi chạy tiếp
 //                 ├── LoiFile
 //                 ├── LoiDuLieu
-//                 ├── LoiTrungMa
 //                 └── LoiHetHang
 // ============================================================
 class LoiHeThong : public runtime_error
@@ -49,14 +48,6 @@ class LoiDuLieu : public LoiNghiepVu
 public:
     explicit LoiDuLieu(const string &noiDung)
         : LoiNghiepVu("Dữ liệu không hợp lệ: " + noiDung) {}
-};
-
-// Thêm một đối tượng có mã đã tồn tại
-class LoiTrungMa : public LoiNghiepVu
-{
-public:
-    explicit LoiTrungMa(const string &ma)
-        : LoiNghiepVu("Mã \"" + ma + "\" đã tồn tại") {}
 };
 
 // Không đủ số lượng trong kho để bán

@@ -1,19 +1,18 @@
-A001|Gỏi cuốn tôm thịt|Khai vị|30000|20|1|Dĩa/Đĩa|Gỏi cuốn tươi
-A002|Chả giò rế|Khai vị|35000|50|1|Dĩa/Đĩa|Chả giò giòn rụm
+A002|Chả giò rế|Khai vị|35000|40|1|Dĩa/Đĩa|Chả giò giòn rụm
 A003|Súp cua|Khai vị|28000|40|1|Tô/Bát|Súp cua trứng bắc thảo
 A004|Salad rau trộn dầu giấm|Khai vị|25000|50|1|Dĩa/Đĩa|Salad rau tươi
 B001|Cơm tấm sườn bì chả|Món chính|40000|15|1|Tô/Bát|Cơm tấm kiểu Sài Gòn
 B002|Bún chả Hà Nội|Món chính|42000|12|1|Tô/Bát|
 B003|Mì Quảng|Món chính|38000|10|1|Tô/Bát|Mì Quảng đặc sản miền Trung
-B004|Cơm gà|Món chính|25000|40|1|Dĩa/Đĩa|Cơm gà xối mỡ
+B004|Cơm gà|Món chính|25000|30|1|Dĩa/Đĩa|Cơm gà xối mỡ
 B005|Mì cay hải sản|Món chính|45000|20|1|Tô/Bát|Mì cay hải sản cấp độ 1
 B006|Pizza|Món chính|80000|50|1|Dĩa/Đĩa|Pizza đế mỏng tự chọn topping
 B007|Bánh mì thịt nướng|Món chính|35000|50|1|Phần|Bánh mì thịt nướng thơm ngon
 B008|Hủ tiếu Nam Vang|Món chính|40000|0|1|Tô/Bát|Hủ tiếu Nam Vang đặc biệt
 B009|Cháo lòng|Món chính|30000|0|3|Tô/Bát|Cháo lòng heo thơm ngon
 B010|Bánh xèo|Món chính|45000|20|1|Dĩa/Đĩa|Bánh xèo giòn rụm nhân tôm thịt
-C001|Matcha Latte|Đồ uống|50000|7|1|Ly/Cốc|
-C002|Trà sữa trân châu|Đồ uống|25000|50|1|Ly/Cốc|Trà sữa trân châu đường đen
+C001|Matcha Latte|Đồ uống|50000|5|1|Ly/Cốc|
+C002|Trà sữa trân châu|Đồ uống|30000|50|1|Ly/Cốc|Trà sữa trân châu đường đen
 C003|Cà phê sữa đá|Đồ uống|20000|50|1|Ly/Cốc|Cà phê phin truyền thống
 C004|Nước cam ép|Đồ uống|22000|20|1|Ly/Cốc|Nước cam tươi ép
 C005|Sinh tố bơ|Đồ uống|28000|15|1|Ly/Cốc|Sinh tố bơ sáp

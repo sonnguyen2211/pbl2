@@ -740,8 +740,8 @@ protected:
     {
         noiDung.append(s, (size_t)n);
         phienBan++;
-        if (noiDung.size() > 300000)
-            noiDung.erase(0, noiDung.size() - 200000);
+        if (noiDung.size() > 96000)
+            noiDung.erase(0, noiDung.size() - 64000);
         return n;
     }
 };
@@ -950,6 +950,14 @@ struct TrangThai
 
     unordered_map<uint64_t, float> cacheDoRong;
 
+    // Đối tượng vẽ dùng chung (tránh cấp phát / giải phóng hàng vạn vector đỉnh trên Heap mỗi giây)
+    sf::ConvexShape hinhBo{24};
+    sf::ConvexShape hinhDaGiac;
+    sf::CircleShape hinhTron{1.0f, 30};
+    sf::RectangleShape hinhChuNhat;
+    sf::VertexArray luoiCham;
+    std::optional<sf::Text> chuDungChung;
+
     BoDemManHinh boDem;
     std::streambuf *coutCu = nullptr;
 
@@ -957,6 +965,7 @@ struct TrangThai
     sf::Clock dongHoKhung;
     float t = 0, dt = 0;
     float tMo = 0;
+    float tHoatDongCuoi = 0;
     float chuotX = -1000, chuotY = -1000;
 
     vector<QuangNen> quang;
@@ -1065,16 +1074,29 @@ sf::String chuHienThi(const string &utf8, const sf::Font &font, bool boEmoji)
 }
 
 // ============================================================
-// 6. HÀM VẼ CƠ BẢN (Card, Pill, Gradient, Vector Icon, Avatar)
+// 6. HÀM VẼ CƠ BẢN (Card, Pill, Gradient, Vector Icon, Avatar — tái sử dụng bộ đệm đỉnh, 0 cấp phát Heap/khung)
 // ============================================================
 void veHopBo(float x, float y, float w, float h, float r, sf::Color nen,
              sf::Color vien = sf::Color::Transparent, float doDayVien = 0)
 {
     if (w <= 0 || h <= 0) return;
+    if (r <= 0.5f && doDayVien <= 0.0f)
+    {
+        sf::RectangleShape &cn = g->hinhChuNhat;
+        cn.setSize(V(w, h));
+        cn.setOrigin(V(0.0f, 0.0f));
+        datXoay(cn, 0.0f);
+        cn.setPosition(V(x, y));
+        cn.setFillColor(nen);
+        cn.setOutlineThickness(0.0f);
+        g->cuaSo->draw(cn);
+        return;
+    }
     r = max(0.0f, min(r, min(w, h) / 2.0f));
-    const int soDiemMoiGoc = 7;
-    sf::ConvexShape hinh;
-    hinh.setPointCount(soDiemMoiGoc * 4);
+    const int soDiemMoiGoc = 6;
+    sf::ConvexShape &hinh = g->hinhBo;
+    if (hinh.getPointCount() != (size_t)(soDiemMoiGoc * 4))
+        hinh.setPointCount(soDiemMoiGoc * 4);
     float tamX[4] = {x + w - r, x + r, x + r, x + w - r};
     float tamY[4] = {y + r, y + r, y + h - r, y + h - r};
     int k = 0;
@@ -1085,35 +1107,43 @@ void veHopBo(float x, float y, float w, float h, float r, sf::Color nen,
             hinh.setPoint(k++, V(tamX[goc] + r * cos(a), tamY[goc] - r * sin(a)));
         }
     hinh.setFillColor(nen);
+    hinh.setOutlineThickness(doDayVien > 0 ? doDayVien : 0.0f);
     if (doDayVien > 0)
-    {
-        hinh.setOutlineThickness(doDayVien);
         hinh.setOutlineColor(vien);
-    }
     g->cuaSo->draw(hinh);
 }
 
 void veTron(float x, float y, float r, sf::Color mau, sf::Color vien = sf::Color::Transparent, float doDay = 0)
 {
     if (r <= 0) return;
-    sf::CircleShape c(r, 36);
+    sf::CircleShape &c = g->hinhTron;
+    c.setRadius(r);
     c.setOrigin(V(r, r));
     c.setPosition(V(x, y));
     c.setFillColor(mau);
-    if (doDay > 0) { c.setOutlineThickness(doDay); c.setOutlineColor(vien); }
+    c.setOutlineThickness(doDay > 0 ? doDay : 0.0f);
+    if (doDay > 0)
+        c.setOutlineColor(vien);
     g->cuaSo->draw(c);
 }
 
 void veChuNhat(float x, float y, float w, float h, sf::Color mau, float gocXoay = 0)
 {
-    sf::RectangleShape r(V(w, h));
-    r.setPosition(V(x, y));
+    sf::RectangleShape &r = g->hinhChuNhat;
+    r.setSize(V(w, h));
     r.setFillColor(mau);
+    r.setOutlineThickness(0.0f);
     if (gocXoay != 0)
     {
         r.setOrigin(V(w / 2, h / 2));
         r.setPosition(V(x, y));
         datXoay(r, gocXoay);
+    }
+    else
+    {
+        r.setOrigin(V(0.0f, 0.0f));
+        datXoay(r, 0.0f);
+        r.setPosition(V(x, y));
     }
     g->cuaSo->draw(r);
 }
@@ -1127,32 +1157,59 @@ void veGradient(float x, float y, float w, float h, sf::Color tl, sf::Color tr, 
     g->cuaSo->draw(v, 4, sf::PrimitiveType::TriangleStrip);
 }
 
+// Gom các cỡ chữ lẻ ít dùng (10, 17, 19, 21, 22, 24) về thang chuẩn nguyên để giảm số trang Texture glyph trong RAM
+// mà vẫn giữ rasterize nguyên 1:1 sắc nét tuyệt đối trên Retina / HiDPI.
+inline unsigned chuanHoaCoChu(unsigned co)
+{
+    if (co <= 11) return 11;
+    if (co == 17 || co == 19) return 18;
+    if (co == 21) return 20;
+    if (co == 22 || co == 24) return 23;
+    return co;
+}
+
 // Chọn đúng mặt chữ đậm gốc (native Bold font) thay vì sf::Text::Bold giả làm nhòe nét chữ nhỏ,
-// đồng thời rasterize ở độ phân giải vật lý (Retina / HiDPI) rồi thu về tọa độ logic để chữ sắc nét 1:1.
+// đồng thời tránh nhân bản sf::Font khi fontNut dùng chung với fontChu.
 const sf::Font &chonFontThucTe(const sf::Font &font, bool dam, bool &dungBoldGia)
 {
     dungBoldGia = false;
-    if (!dam || !g)
+    if (!g)
         return font;
-    if (&font == &g->fontNut && g->coFontNutDam)
+    const sf::Font &goc = (&font == &g->fontNut && !g->coFontNut) ? g->fontChu : font;
+    if (!dam)
+        return goc;
+    if (&goc == &g->fontNut && g->coFontNutDam)
         return g->fontNutDam;
-    if (&font == &g->fontChu && g->coFontChuDam)
+    if (&goc == &g->fontChu && g->coFontChuDam)
         return g->fontChuDam;
     dungBoldGia = true;
-    return font;
+    return goc;
 }
 
-sf::Text taoChuSieuNet(const sf::Font &font, const sf::String &s, unsigned co, bool dam)
+sf::Text &chuanBiChuSieuNet(const sf::Font &font, const sf::String &s, unsigned co, bool dam)
 {
+    co = chuanHoaCoChu(co);
     float dpi = g ? g->heSoDPI : 1.0f;
     unsigned coThat = max(1u, (unsigned)std::lround((float)co * dpi));
     bool dungBoldGia = false;
     const sf::Font &fThuc = chonFontThucTe(font, dam, dungBoldGia);
-    sf::Text t = taoChu(fThuc, s, coThat);
-    if (dungBoldGia)
-        t.setStyle(sf::Text::Bold);
-    if (fabs(dpi - 1.0f) > 0.001f)
-        t.setScale(V(1.0f / dpi, 1.0f / dpi));
+
+    if (!g->chuDungChung)
+        g->chuDungChung.emplace(fThuc, s, coThat);
+    else
+    {
+        sf::Text &t = *g->chuDungChung;
+        if (&t.getFont() != &fThuc) t.setFont(fThuc);
+        if (t.getCharacterSize() != coThat) t.setCharacterSize(coThat);
+        t.setString(s);
+    }
+
+    sf::Text &t = *g->chuDungChung;
+    uint32_t kieu = dungBoldGia ? sf::Text::Bold : sf::Text::Regular;
+    if (t.getStyle() != kieu)
+        t.setStyle(kieu);
+    float tiLe = (fabs(dpi - 1.0f) > 0.001f) ? (1.0f / dpi) : 1.0f;
+    t.setScale(V(tiLe, tiLe));
     return t;
 }
 
@@ -1171,15 +1228,16 @@ uint64_t bamChuoiSF(const sf::Font *f, unsigned co, bool dam, const sf::String &
 float doRong(const sf::Font &font, const sf::String &s, unsigned co, bool dam = false)
 {
     if (s.isEmpty()) return 0.0f;
+    co = chuanHoaCoChu(co);
     if (g)
     {
         uint64_t key = bamChuoiSF(&font, co, dam, s);
         auto it = g->cacheDoRong.find(key);
         if (it != g->cacheDoRong.end())
             return it->second;
-        if (g->cacheDoRong.size() > 8192)
+        if (g->cacheDoRong.size() > 2048)
             g->cacheDoRong.clear();
-        sf::Text t = taoChuSieuNet(font, s, co, dam);
+        sf::Text &t = chuanBiChuSieuNet(font, s, co, dam);
         float w = rongChu(t) / g->heSoDPI;
         g->cacheDoRong.emplace(key, w);
         return w;
@@ -1193,7 +1251,7 @@ float veChu(const sf::Font &font, const sf::String &s, unsigned co, float x, flo
             bool dam = false)
 {
     if (s.isEmpty()) return 0.0f;
-    sf::Text t = taoChuSieuNet(font, s, co, dam);
+    sf::Text &t = chuanBiChuSieuNet(font, s, co, dam);
     t.setFillColor(mau);
     t.setPosition(V(lamTronPx(x), lamTronPx(y)));
     g->cuaSo->draw(t);
@@ -1327,8 +1385,8 @@ void veLogoCloche(float cx, float cy, float s, sf::Color mau, float alpha = 1.0f
     // Núm tròn đỉnh nắp
     veTron(cx, cy - s * 0.28f, s * 0.11f, doTrong(mau, alpha));
     // Vòm nắp bán nguyệt
-    sf::ConvexShape vom;
-    const int n = 18;
+    sf::ConvexShape &vom = g->hinhDaGiac;
+    const int n = 16;
     vom.setPointCount(n + 1);
     for (int i = 0; i <= n; i++)
     {
@@ -1336,6 +1394,7 @@ void veLogoCloche(float cx, float cy, float s, sf::Color mau, float alpha = 1.0f
         vom.setPoint(i, V(cx + cos(a) * s * 0.54f, cy + s * 0.18f - sin(a) * s * 0.44f));
     }
     vom.setFillColor(doTrong(mau, alpha));
+    vom.setOutlineThickness(0.0f);
     g->cuaSo->draw(vom);
     // Phản sáng trên vòm
     veTron(cx - s * 0.18f, cy - s * 0.02f, s * 0.12f, sf::Color(255, 255, 255, (uint8_t)(55 * alpha)));
@@ -1354,7 +1413,7 @@ void veIcon(LoaiIcon loai, float cx, float cy, float r, sf::Color mau, float alp
         veTron(cx - r * 0.26f, cy - r * 0.22f, r * 0.28f, cDim);
         veTron(cx + r * 0.22f, cy - r * 0.26f, r * 0.24f, c);
         {
-            sf::ConvexShape bat;
+            sf::ConvexShape &bat = g->hinhDaGiac;
             bat.setPointCount(12);
             for (int i = 0; i < 12; i++)
             {
@@ -1362,6 +1421,7 @@ void veIcon(LoaiIcon loai, float cx, float cy, float r, sf::Color mau, float alp
                 bat.setPoint(i, V(cx + cos(a) * r * 0.72f, cy + r * 0.05f - sin(a) * r * 0.56f));
             }
             bat.setFillColor(c);
+            bat.setOutlineThickness(0.0f);
             g->cuaSo->draw(bat);
         }
         veHopBo(cx - r * 0.35f, cy + r * 0.56f, r * 0.7f, r * 0.12f, r * 0.06f, c);
@@ -1374,7 +1434,7 @@ void veIcon(LoaiIcon loai, float cx, float cy, float r, sf::Color mau, float alp
     case IC_DO_UONG: // Ly trà sữa / đồ uống có ống hút
         veChuNhat(cx + r * 0.18f, cy - r * 0.38f, r * 0.12f, r * 0.75f, c, 22);
         {
-            sf::ConvexShape ly;
+            sf::ConvexShape &ly = g->hinhDaGiac;
             ly.setPointCount(4);
             ly.setPoint(0, V(cx - r * 0.46f, cy - r * 0.25f));
             ly.setPoint(1, V(cx + r * 0.46f, cy - r * 0.25f));
@@ -1409,7 +1469,7 @@ void veIcon(LoaiIcon loai, float cx, float cy, float r, sf::Color mau, float alp
     case IC_GIO_HANG: // Xe đẩy siêu thị
         veHopBo(cx - r * 0.62f, cy - r * 0.5f, r * 0.22f, r * 0.12f, r * 0.05f, c);
         {
-            sf::ConvexShape gio;
+            sf::ConvexShape &gio = g->hinhDaGiac;
             gio.setPointCount(4);
             gio.setPoint(0, V(cx - r * 0.46f, cy - r * 0.36f));
             gio.setPoint(1, V(cx + r * 0.58f, cy - r * 0.36f));
@@ -1428,7 +1488,7 @@ void veIcon(LoaiIcon loai, float cx, float cy, float r, sf::Color mau, float alp
     case IC_NHAN_VIEN: // Avatar người
         veTron(cx, cy - r * 0.26f, r * 0.3f, c);
         {
-            sf::ConvexShape vai;
+            sf::ConvexShape &vai = g->hinhDaGiac;
             vai.setPointCount(12);
             for (int i = 0; i < 12; i++)
             {
@@ -1506,7 +1566,7 @@ void veIcon(LoaiIcon loai, float cx, float cy, float r, sf::Color mau, float alp
 
     case IC_CANH_BAO: // Tam giác cảnh báo
         {
-            sf::ConvexShape tg;
+            sf::ConvexShape &tg = g->hinhDaGiac;
             tg.setPointCount(3);
             tg.setPoint(0, V(cx, cy - r * 0.62f));
             tg.setPoint(1, V(cx + r * 0.68f, cy + r * 0.52f));
@@ -2246,31 +2306,42 @@ void khoiTao()
     if (g)
         return;
     g = new TrangThai();
+    g->cacheDoRong.reserve(512);
     srand((unsigned)time(nullptr));
 
     auto duTiengViet = [](const sf::Font &f) {
         return f.hasGlyph(0x1EDF) && f.hasGlyph(0x1EBF) && f.hasGlyph(0x0110);
     };
 
+    // Thử bằng biến cục bộ để giải phóng ngay các font ứng viên không đạt chuẩn tiếng Việt, chỉ mở 1 lần vào font đích
+    auto napFontTotNhat = [&](sf::Font &dich, const char *const ds[], size_t soLuong, bool choPhepThieuDau) -> bool
+    {
+        string duPhong;
+        for (size_t i = 0; i < soLuong; i++)
+        {
+            sf::Font thu;
+            if (moFont(thu, ds[i]))
+            {
+                if (duTiengViet(thu))
+                    return moFont(dich, ds[i]);
+                if (choPhepThieuDau && duPhong.empty())
+                    duPhong = ds[i];
+            }
+        }
+        return !duPhong.empty() && moFont(dich, duPhong);
+    };
+
     const char *dsFontChu[] = {
         "assets/font_noidung.ttf",
         "C:/Windows/Fonts/consola.ttf",
         "C:/Windows/Fonts/cour.ttf",
-        "/System/Library/Fonts/SFNSMono.ttf",
         "/System/Library/Fonts/Supplemental/Courier New.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
         "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+        "/System/Library/Fonts/SFNSMono.ttf",
         "/System/Library/Fonts/Menlo.ttc"
     };
-    bool coFont = false;
-    for (const char *p : dsFontChu)
-        if (moFont(g->fontChu, p))
-        {
-            coFont = true;
-            if (duTiengViet(g->fontChu))
-                break;
-        }
-    if (!coFont)
+    if (!napFontTotNhat(g->fontChu, dsFontChu, sizeof(dsFontChu) / sizeof(dsFontChu[0]), true))
         throw LoiHeThong("Không tìm thấy font chữ. Hãy chép 1 file .ttf vào assets/font_noidung.ttf");
 
     const char *dsFontChuDam[] = {
@@ -2281,12 +2352,7 @@ void khoiTao()
         "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
         "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf"
     };
-    for (const char *p : dsFontChuDam)
-        if (moFont(g->fontChuDam, p) && duTiengViet(g->fontChuDam))
-        {
-            g->coFontChuDam = true;
-            break;
-        }
+    g->coFontChuDam = napFontTotNhat(g->fontChuDam, dsFontChuDam, sizeof(dsFontChuDam) / sizeof(dsFontChuDam[0]), false);
 
     const char *dsFontNut[] = {
         "assets/font_nut.ttf",
@@ -2298,14 +2364,7 @@ void khoiTao()
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         "/usr/share/fonts/TTF/DejaVuSans.ttf"
     };
-    for (const char *p : dsFontNut)
-        if (moFont(g->fontNut, p) && duTiengViet(g->fontNut))
-        {
-            g->coFontNut = true;
-            break;
-        }
-    if (!g->coFontNut)
-        g->fontNut = g->fontChu;
+    g->coFontNut = napFontTotNhat(g->fontNut, dsFontNut, sizeof(dsFontNut) / sizeof(dsFontNut[0]), false);
 
     // Nạp mặt chữ Bold gốc (native Bold) để chữ in đậm ở kích thước nhỏ luôn sắc nét, không bị nhòe nét
     const char *dsFontNutDam[] = {
@@ -2316,12 +2375,7 @@ void khoiTao()
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf"
     };
-    for (const char *p : dsFontNutDam)
-        if (moFont(g->fontNutDam, p) && duTiengViet(g->fontNutDam))
-        {
-            g->coFontNutDam = true;
-            break;
-        }
+    g->coFontNutDam = napFontTotNhat(g->fontNutDam, dsFontNutDam, sizeof(dsFontNutDam) / sizeof(dsFontNutDam[0]), false);
 
     unsigned winW = RONG, winH = CAO;
 #ifdef _WIN32
@@ -2359,7 +2413,14 @@ void khoiTao()
 
     string tieuDe = "Bistro Manager — Hệ thống quản lý nhà hàng";
     sf::ContextSettings caiDat;
-    caiDat.antiAliasingLevel = 8;
+    caiDat.depthBits = 0;
+    caiDat.stencilBits = 0;
+#ifdef __APPLE__
+    // Trên màn Retina 2x (2400x1520), 2x MSAA giữ biên mượt tương đương 8x nhưng giảm ~75% RAM bộ đệm khung hình
+    caiDat.antiAliasingLevel = 2;
+#else
+    caiDat.antiAliasingLevel = (winW > RONG) ? 2 : 4;
+#endif
     g->cuaSo = new sf::RenderWindow(sf::VideoMode({winW, winH}), sfU8(tieuDe),
                                     sf::Style::Titlebar | sf::Style::Close, sf::State::Windowed, caiDat);
     g->troTay = sf::Cursor::createFromSystem(sf::Cursor::Type::Hand);
@@ -2424,6 +2485,7 @@ void batDauManHinh(const string &tieuDe)
 {
     g->tieuDeMan = tieuDe;
     g->tMo = 0;
+    g->tHoatDongCuoi = g->dongHo.getElapsedTime().asSeconds();
     g->dongHoKhung.restart();
 }
 
@@ -2433,6 +2495,20 @@ void capNhatThoiGian()
     g->t = g->dongHo.getElapsedTime().asSeconds();
     g->tMo += g->dt;
     g->lac = max(0.0f, g->lac - g->dt);
+}
+
+// Khi màn hình hoàn toàn đứng yên (không thao tác chuột/phím, không cuộn, không còn hạt nổ/chuyển cảnh),
+// hạ nhịp chờ nhẹ nhàng để giảm tải bộ đệm GPU/CPU; bung lại tức thì VSync 60/120Hz ngay khi có tương tác.
+void nghiNeuNhanRoi(bool dangCuonMenu = false)
+{
+    if (!g) return;
+    bool dangCuonND = fabs(g->cuon - g->cuonDich) > (0.3f / g->heSoDPI);
+    if (!dangCuonMenu && !dangCuonND && !g->dangKeoThanhCuon &&
+        (g->t - g->tHoatDongCuoi) > 0.35f && g->tMo > 0.65f && g->lac <= 0.001f &&
+        g->hat.empty() && g->vong.empty())
+    {
+        sf::sleep(sf::milliseconds(36));
+    }
 }
 
 void banHat(float x, float y, sf::Color mau, int soLuong, float tocDo)
@@ -2456,6 +2532,7 @@ void xuLySuKienChung(const SuKien &sk)
 {
     if (sk.loai == SK_DONG)
         throw LoiNhap("Người dùng đã đóng cửa sổ");
+    g->tHoatDongCuoi = g->dongHo.getElapsedTime().asSeconds();
     if (sk.loai == SK_CHUOT_DI || sk.loai == SK_CHUOT_XUONG || sk.loai == SK_CHUOT_LEN)
     {
         g->chuotX = sk.x;
@@ -2481,15 +2558,14 @@ void veNen()
     }
 
     // Lưới chấm mờ tinh tế (tạo chiều sâu như giao diện web SaaS)
-    static sf::VertexArray luoiCham;
-    if (luoiCham.getVertexCount() == 0)
+    if (g->luoiCham.getVertexCount() == 0)
     {
-        luoiCham.setPrimitiveType(sf::PrimitiveType::Points);
+        g->luoiCham.setPrimitiveType(sf::PrimitiveType::Points);
         for (float y = 24; y < CAO; y += 36)
             for (float x = 24; x < RONG; x += 36)
-                luoiCham.append(taoDinh(x, y, sf::Color(255, 255, 255, 11)));
+                g->luoiCham.append(taoDinh(x, y, sf::Color(255, 255, 255, 11)));
     }
-    g->cuaSo->draw(luoiCham);
+    g->cuaSo->draw(g->luoiCham);
 
     // Ánh sáng theo con trỏ chuột (nhẹ, sang)
     for (int i = 0; i < 4; i++)
@@ -3700,12 +3776,19 @@ void ketThuc()
     }
     cout.rdbuf(g->coutCu);
     g->cuaSo->close();
+    delete g->cuaSo;
+    g->cuaSo = nullptr;
+    delete g;
+    g = nullptr;
 }
 
 void xoaNoiDung()
 {
     khoiTao();
-    g->boDem.noiDung.clear();
+    if (g->boDem.noiDung.capacity() > 32768)
+        string().swap(g->boDem.noiDung);
+    else
+        g->boDem.noiDung.clear();
     g->boDem.phienBan++;
     g->cuon = g->cuonDich = 0;
 }
@@ -4025,6 +4108,8 @@ int chonMenu(const string &tieuDe, const vector<string> &cacLuaChon,
                 veNut(nut[i], i == chon && (dungBanPhim || hover < 0), i == ketQua ? 1.0f : mo, 0.025f * min(i, 10));
         }
         ketThucKhung();
+        if (ketQua < 0)
+            nghiNeuNhanRoi(menuCoCuon && fabs(cuonMenu - cuonMenuDich) > (0.3f / g->heSoDPI));
     }
 }
 
@@ -4081,7 +4166,7 @@ string nhapDong(const string &loiNhac)
             chenKyTuNhap(nhap, c, batTelex);
             tGo = 0;
             sf::String hien = laMatKhau && !hienMatKhau ? sf::String() : sfU8(nhap);
-            float cx = oX + 16 + (laMatKhau && !hienMatKhau ? giaiMaUTF8(nhap).size() * 13.0f : doRong(g->fontNut, hien, 19));
+            float cx = oX + 16 + (laMatKhau && !hienMatKhau ? giaiMaUTF8(nhap).size() * 13.0f : doRong(g->fontNut, hien, 18));
             for (int i = 0; i < 3; i++)
             {
                 HatNo h;
@@ -4277,6 +4362,8 @@ string nhapDong(const string &loiNhac)
         nutOk.x = oX + oW + 16.0f + rung;
         veNut(nutOk, false, 1.0f, 0.0f);
         ketThucKhung();
+        if (!daGui)
+            nghiNeuNhanRoi();
     }
 }
 
@@ -4367,6 +4454,8 @@ void dungManHinh(const string &thongBao)
         veChu(g->fontNut, goiYHien, 13, (RONG - wg) / 2, nut.y - 26, MAU_MUTED);
         veNut(nut, true, 1.0f, 0.08f);
         ketThucKhung();
+        if (!daBam)
+            nghiNeuNhanRoi();
     }
 }
 

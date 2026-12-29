@@ -396,7 +396,7 @@ void QuanLyMonAn::themMon()
     string xemTruoc = "\n  📋 XÁC NHẬN THÔNG TIN MÓN\n\n" + monMoi.moTa() + "\n";
     if (hoiXacNhan("LƯU MÓN NÀY?", xemTruoc))
     {
-        kho.them(monMoi); // ném LoiTrungMa / LoiFile nếu có lỗi
+        kho.them(monMoi); // ném LoiFile nếu không ghi được file
         xoaManHinh();
         cout << "\n  ✅ Thêm món thành công!\n";
     }

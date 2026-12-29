@@ -157,3 +157,80 @@ Hãy sửa giỏ hàng rồi thử đặt lại.
 2026-12-28 22:34 | DANG_NHAP | Asahi neko-chan (KHÁCH HÀNG)
 2026-12-28 22:48 | DANG_NHAP | admin (QUẢN LÝ)
 2026-12-28 22:48 | DANG_NHAP | Asahi neko-chan (KHÁCH HÀNG)
+2026-12-28 22:52 | DANG_NHAP | Asahi neko-chan (KHÁCH HÀNG)
+2026-12-28 22:52 | DON_HANG | Khách KH002 đặt đơn online DH0011
+2026-12-28 22:53 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-28 22:53 | DON_HANG | DH0011: ⏳ Chờ quản lý xác nhận -> ✅ Đã xác nhận, chưa thanh toán
+2026-12-28 22:53 | DON_HANG | DH0011: ✅ Đã xác nhận, chưa thanh toán -> 💰 Đã thanh toán
+2026-12-28 22:56 | DANG_NHAP | Asahi neko-chan (KHÁCH HÀNG)
+2026-12-28 22:56 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-28 22:57 | DON_HANG | Tạo đơn tại quầy DH0012 bởi Quản trị viên
+2026-12-28 22:57 | DANG_NHAP | Asahi neko-chan (KHÁCH HÀNG)
+2026-12-28 22:57 | LOI | 
+  Số lượng không đủ: Hủ tiếu Nam Vang: cần 2, còn 0
+Hãy sửa giỏ hàng rồi thử đặt lại.
+2026-12-28 22:57 | LOI | 
+  Số lượng không đủ: Hủ tiếu Nam Vang: cần 2, còn 0
+Hãy sửa giỏ hàng rồi thử đặt lại.
+2026-12-28 22:57 | LOI | 
+  Số lượng không đủ: Hủ tiếu Nam Vang: cần 2, còn 0
+Hãy sửa giỏ hàng rồi thử đặt lại.
+2026-12-28 22:57 | LOI | 
+  Số lượng không đủ: Hủ tiếu Nam Vang: cần 2, còn 0
+Hãy sửa giỏ hàng rồi thử đặt lại.
+2026-12-28 22:58 | LOI | 
+  Số lượng không đủ: Hủ tiếu Nam Vang: cần 2, còn 0
+Hãy sửa giỏ hàng rồi thử đặt lại.
+2026-12-28 22:58 | LOI | 
+  Số lượng không đủ: Hủ tiếu Nam Vang: cần 2, còn 0
+Hãy sửa giỏ hàng rồi thử đặt lại.
+2026-12-28 22:59 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-28 22:59 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-28 23:00 | DANG_NHAP_SAI | Asahi neko-chan
+2026-12-28 23:00 | DANG_NHAP | Asahi neko-chan (KHÁCH HÀNG)
+2026-12-28 23:00 | DON_HANG | Khách KH002 đặt đơn online DH0013
+2026-12-28 23:01 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-28 23:01 | DON_HANG | DH0013: ⏳ Chờ quản lý xác nhận -> ⛔ Bị từ chối
+2026-12-28 23:01 | DANG_NHAP | Asahi neko-chan (KHÁCH HÀNG)
+2026-12-29 08:53 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-29 08:55 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-29 09:02 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-29 09:09 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-29 09:13 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-29 09:17 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-29 09:34 | DANG_NHAP | Asahi neko-chan (KHÁCH HÀNG)
+2026-12-29 09:35 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-29 09:36 | DANG_NHAP | Asahi neko-chan (KHÁCH HÀNG)
+2026-12-29 09:36 | LOI | 
+  Món không còn bán: Gỏi cuốn tôm thịt
+Hãy sửa giỏ hàng rồi thử đặt lại.
+2026-12-29 10:00 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-29 10:01 | DANG_NHAP | NV002 (PHỤC VỤ)
+2026-12-29 10:02 | DANG_NHAP | Asahi neko-chan (KHÁCH HÀNG)
+2026-12-29 10:03 | DON_HANG | Khách KH002 đặt đơn online DH0014
+2026-12-29 10:03 | DANG_NHAP | NV002 (PHỤC VỤ)
+2026-12-29 10:04 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-29 10:04 | DON_HANG | DH0014: ⏳ Chờ quản lý xác nhận -> ✅ Đã xác nhận, chưa thanh toán
+2026-12-29 10:05 | DANG_NHAP | NV002 (PHỤC VỤ)
+2026-12-29 10:05 | DON_HANG | DH0014: ✅ Đã xác nhận, chưa thanh toán -> 💰 Đã thanh toán
+2026-12-29 10:11 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-29 10:18 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-29 10:23 | DANG_NHAP_SAI | admin
+2026-12-29 10:23 | DANG_NHAP_SAI | admin
+2026-12-29 10:36 | DANG_NHAP_SAI | admin123
+2026-12-29 10:36 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-29 10:38 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-29 10:42 | DANG_NHAP | Asahi neko-chan (KHÁCH HÀNG)
+2026-12-29 10:44 | DON_HANG | Khách KH002 đặt đơn online DH0015
+2026-12-29 10:44 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-29 10:45 | DON_HANG | DH0015: ⏳ Chờ quản lý xác nhận -> ⛔ Bị từ chối
+2026-12-29 10:45 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-29 10:45 | DANG_NHAP_SAI | Asahi neko-chan
+2026-12-29 10:46 | DANG_NHAP_SAI | Asahi neko-chan
+2026-12-29 10:46 | DANG_NHAP | Asahi neko-chan (KHÁCH HÀNG)
+2026-12-29 10:46 | DON_HANG | Khách KH002 đặt đơn online DH0016
+2026-12-29 10:47 | DANG_NHAP | admin (QUẢN LÝ)
+2026-12-29 10:47 | DON_HANG | DH0016: ⏳ Chờ quản lý xác nhận -> ✅ Đã xác nhận, chưa thanh toán
+2026-12-29 10:47 | DANG_NHAP | NV002 (PHỤC VỤ)
+2026-12-29 10:48 | DON_HANG | DH0016: ✅ Đã xác nhận, chưa thanh toán -> 💰 Đã thanh toán
+2026-12-29 10:49 | DANG_NHAP | admin (QUẢN LÝ)

@@ -87,12 +87,9 @@ public:
         return -1;
     }
 
-    // Thêm 1 đối tượng và lưu file. Ném LoiTrungMa nếu trùng mã.
+    // Thêm 1 đối tượng và lưu file.
     void them(const T &doiTuong)
     {
-        if (timViTri(doiTuong.layMa()) != -1)
-            throw LoiTrungMa(doiTuong.layMa());
-
         ds.push_back(doiTuong);
         try
         {
@@ -215,13 +212,6 @@ public:
     // Kho NHẬN QUYỀN SỞ HỮU con trỏ ngay khi gọi hàm này (kể cả khi bị lỗi, kho tự delete).
     void them(T *doiTuong)
     {
-        if (timViTri(doiTuong->layMa()) != -1)
-        {
-            string ma = doiTuong->layMa();
-            delete doiTuong;
-            throw LoiTrungMa(ma);
-        }
-
         ds.push_back(doiTuong);
         try
         {
@@ -273,15 +263,9 @@ string taoMaMoi(const string &tienTo, int soChuSo, const Kho &kho)
             soLonNhat = giaTri;
     }
 
-    int soThuTu = soLonNhat + 1;
-    while (true)
-    {
-        ostringstream oss;
-        oss << tienTo << setw(soChuSo) << setfill('0') << soThuTu;
-        if (kho.timViTri(oss.str()) == -1)
-            return oss.str();
-        soThuTu++;
-    }
+    ostringstream oss;
+    oss << tienTo << setw(soChuSo) << setfill('0') << (soLonNhat + 1);
+    return oss.str();
 }
 
 #endif
