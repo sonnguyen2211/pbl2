@@ -103,39 +103,50 @@ void QuanLyTaiChinh::thongKe(bool xuatFile) const
     dsKy.push_back("3. Năm nay");
     dsKy.push_back("4. Chọn khoảng ngày");
     dsKy.push_back("0. Quay lại");
-    int chon = chonMenuMuiTen(xuatFile ? "XUẤT BÁO CÁO — CHỌN KỲ" : "THỐNG KÊ — CHỌN KỲ", dsKy);
-    if (chon == 4)
-        return;
-
-    // Ngày dạng YYYY-MM-DD nên so sánh chuỗi cũng đúng thứ tự thời gian
     string homNay = ngayHienTai();
     string tu, den;
-    if (chon == 0)
+    while (true)
     {
-        tu = homNay;
-        den = homNay;
-    }
-    else if (chon == 1)
-    {
-        tu = homNay.substr(0, 7) + "-01";
-        den = homNay.substr(0, 7) + "-31";
-    }
-    else if (chon == 2)
-    {
-        tu = homNay.substr(0, 4) + "-01-01";
-        den = homNay.substr(0, 4) + "-12-31";
-    }
-    else
-    {
-        xoaManHinh();
-        inTieuDe("📅 CHỌN KHOẢNG NGÀY");
-        tu = nhapNgay("  Từ ngày (YYYY-MM-DD): ", false);
-        den = nhapNgay("  Đến ngày (YYYY-MM-DD): ", false);
+        int chon = chonMenuMuiTen(xuatFile ? "XUẤT BÁO CÁO — CHỌN KỲ" : "THỐNG KÊ — CHỌN KỲ", dsKy);
+        if (chon == 4)
+            return;
+
+        if (chon == 0)
+        {
+            tu = homNay;
+            den = homNay;
+            break;
+        }
+        if (chon == 1)
+        {
+            tu = homNay.substr(0, 7) + "-01";
+            den = homNay.substr(0, 7) + "-31";
+            break;
+        }
+        if (chon == 2)
+        {
+            tu = homNay.substr(0, 4) + "-01-01";
+            den = homNay.substr(0, 4) + "-12-31";
+            break;
+        }
+
+        try
+        {
+            xoaManHinh();
+            inTieuDe("📅 CHỌN KHOẢNG NGÀY");
+            tu = nhapNgay("  Từ ngày (YYYY-MM-DD): ", false);
+            den = nhapNgay("  Đến ngày (YYYY-MM-DD): ", false);
+        }
+        catch (const LoiHuyNhap &)
+        {
+            continue; // bấm Hủy -> quay lại menu chọn kỳ
+        }
         if (tu > den)
         {
             hienThiLoi("Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");
             return;
         }
+        break;
     }
 
     double tongThu = 0, tongChi = 0, banHang = 0;
@@ -223,6 +234,9 @@ void QuanLyTaiChinh::hienThiMenu()
             case 2: thongKe(false); break;
             case 3: thongKe(true); break;
             }
+        }
+        catch (const LoiHuyNhap &)
+        {
         }
         catch (const LoiNghiepVu &e)
         {

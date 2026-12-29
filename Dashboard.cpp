@@ -175,6 +175,9 @@ void MenuKhachHang::chay(const NguoiDung &nguoiDung)
                 break;
             }
         }
+        catch (const LoiHuyNhap &)
+        {
+        }
         catch (const LoiNghiepVu &e)
         {
             hienThiLoi(e.what());
@@ -224,6 +227,9 @@ void Dashboard::chay()
         try
         {
             menu->chay(nguoiDung); // đa hình: gọi chay() của menu tương ứng
+        }
+        catch (const LoiHuyNhap &)
+        {
         }
         catch (const LoiNghiepVu &e)
         {

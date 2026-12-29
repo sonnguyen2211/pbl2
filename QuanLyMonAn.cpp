@@ -335,10 +335,16 @@ void QuanLyMonAn::chonMonDeDat(DanhSachMon &danhSach, const vector<ChiTietDonHan
         const MonAn &monChon = kho.tatCa()[viTriMon];
         xoaManHinh();
         cout << "\n" << monChon.moTa() << "\n";
-        int soLuong = nhapSo<int>("  Số lượng (0 để bỏ qua, tối đa " + to_string(conLai[viTriMon]) + "): ",
-                                  0, conLai[viTriMon]);
-        if (soLuong > 0)
-            danhSach.themMon(monChon, soLuong);
+        try
+        {
+            int soLuong = nhapSo<int>("  Số lượng (0 để bỏ qua, tối đa " + to_string(conLai[viTriMon]) + "): ",
+                                      0, conLai[viTriMon]);
+            if (soLuong > 0)
+                danhSach.themMon(monChon, soLuong);
+        }
+        catch (const LoiHuyNhap &)
+        {
+        }
     }
 }
 
@@ -430,70 +436,76 @@ void QuanLyMonAn::suaMotMon(int viTri)
             break;
 
         xoaManHinh();
-        switch (chon)
+        try
         {
-        case 0:
-            cout << "\n  Tên hiện tại: " << mon.layTenMon() << "\n";
-            mon.datTenMon(nhapChuoi("  Tên mới: "));
-            cout << "\n  ✅ Đã cập nhật tên món!\n";
-            dungManHinh();
-            break;
-        case 1:
-        {
-            vector<string> dsNhom = layDanhSachNhom();
-            int vt = chonMenuMuiTen("📂 CHỌN NHÓM MÓN MỚI", danhSoMuc(dsNhom));
-            mon.datLoaiMon(dsNhom[vt]);
-            xoaManHinh();
-            cout << "\n  ✅ Đã đổi nhóm món thành \"" << dsNhom[vt] << "\"!\n";
-            dungManHinh();
-            break;
+            switch (chon)
+            {
+            case 0:
+                cout << "\n  Tên hiện tại: " << mon.layTenMon() << "\n";
+                mon.datTenMon(nhapChuoi("  Tên mới: "));
+                cout << "\n  ✅ Đã cập nhật tên món!\n";
+                dungManHinh();
+                break;
+            case 1:
+            {
+                vector<string> dsNhom = layDanhSachNhom();
+                int vt = chonMenuMuiTen("📂 CHỌN NHÓM MÓN MỚI", danhSoMuc(dsNhom));
+                mon.datLoaiMon(dsNhom[vt]);
+                xoaManHinh();
+                cout << "\n  ✅ Đã đổi nhóm món thành \"" << dsNhom[vt] << "\"!\n";
+                dungManHinh();
+                break;
+            }
+            case 2:
+            {
+                cout << "\n  Giá hiện tại: " << dinhDangTien(mon.layGia()) << " VND\n";
+                double giaMoi = nhapSo<double>("  Giá mới (VND): ", 0.0, 1000000000.0);
+                mon.datGia(giaMoi);
+                cout << "\n  ✅ Đã đổi giá thành " << dinhDangTien(giaMoi) << " VND!\n";
+                dungManHinh();
+                break;
+            }
+            case 3:
+            {
+                vector<string> dsDonVi = layDanhSachDonVi();
+                int vt = chonMenuMuiTen("📦 CHỌN ĐƠN VỊ TÍNH MỚI", danhSoMuc(dsDonVi));
+                mon.datDonViTinh(dsDonVi[vt]);
+                xoaManHinh();
+                cout << "\n  ✅ Đã đổi đơn vị tính thành \"" << dsDonVi[vt] << "\"!\n";
+                dungManHinh();
+                break;
+            }
+            case 4:
+            {
+                vector<string> dsTrangThai;
+                dsTrangThai.push_back("1. Đang bán");
+                dsTrangThai.push_back("2. Tạm hết");
+                dsTrangThai.push_back("3. Ngừng kinh doanh");
+                int vt = chonMenuMuiTen("🔄 CHỌN TRẠNG THÁI MỚI", dsTrangThai, mon.layTrangThai() - 1);
+                mon.datTrangThai(vt + 1);
+                xoaManHinh();
+                cout << "\n  ✅ Đã đổi trạng thái thành \"" << mon.layTenTrangThai() << "\"!\n";
+                dungManHinh();
+                break;
+            }
+            case 5:
+                mon.datMoTa(nhapChuoi("\n  Mô tả mới (bỏ trống để xóa): ", true, "|"));
+                cout << "\n  ✅ Đã cập nhật mô tả!\n";
+                dungManHinh();
+                break;
+            case 6:
+            {
+                cout << "\n  Hiện còn trong kho: " << mon.laySoLuongBan() << "\n";
+                int them = nhapSo<int>("  Số lượng nhập thêm: ", 1, 1000000);
+                mon.datSoLuongBan(mon.laySoLuongBan() + them);
+                cout << "\n  ✅ Đã nhập thêm. Trong kho hiện có: " << mon.laySoLuongBan() << "\n";
+                dungManHinh();
+                break;
+            }
+            }
         }
-        case 2:
+        catch (const LoiHuyNhap &)
         {
-            cout << "\n  Giá hiện tại: " << dinhDangTien(mon.layGia()) << " VND\n";
-            double giaMoi = nhapSo<double>("  Giá mới (VND): ", 0.0, 1000000000.0);
-            mon.datGia(giaMoi);
-            cout << "\n  ✅ Đã đổi giá thành " << dinhDangTien(giaMoi) << " VND!\n";
-            dungManHinh();
-            break;
-        }
-        case 3:
-        {
-            vector<string> dsDonVi = layDanhSachDonVi();
-            int vt = chonMenuMuiTen("📦 CHỌN ĐƠN VỊ TÍNH MỚI", danhSoMuc(dsDonVi));
-            mon.datDonViTinh(dsDonVi[vt]);
-            xoaManHinh();
-            cout << "\n  ✅ Đã đổi đơn vị tính thành \"" << dsDonVi[vt] << "\"!\n";
-            dungManHinh();
-            break;
-        }
-        case 4:
-        {
-            vector<string> dsTrangThai;
-            dsTrangThai.push_back("1. Đang bán");
-            dsTrangThai.push_back("2. Tạm hết");
-            dsTrangThai.push_back("3. Ngừng kinh doanh");
-            int vt = chonMenuMuiTen("🔄 CHỌN TRẠNG THÁI MỚI", dsTrangThai, mon.layTrangThai() - 1);
-            mon.datTrangThai(vt + 1);
-            xoaManHinh();
-            cout << "\n  ✅ Đã đổi trạng thái thành \"" << mon.layTenTrangThai() << "\"!\n";
-            dungManHinh();
-            break;
-        }
-        case 5:
-            mon.datMoTa(nhapChuoi("\n  Mô tả mới (bỏ trống để xóa): ", true, "|"));
-            cout << "\n  ✅ Đã cập nhật mô tả!\n";
-            dungManHinh();
-            break;
-        case 6:
-        {
-            cout << "\n  Hiện còn trong kho: " << mon.laySoLuongBan() << "\n";
-            int them = nhapSo<int>("  Số lượng nhập thêm: ", 1, 1000000);
-            mon.datSoLuongBan(mon.laySoLuongBan() + them);
-            cout << "\n  ✅ Đã nhập thêm. Trong kho hiện có: " << mon.laySoLuongBan() << "\n";
-            dungManHinh();
-            break;
-        }
         }
     }
 
@@ -633,6 +645,7 @@ void QuanLyMonAn::manHinhDanhSach(const string &nhomDangLoc, bool laQuanLy)
 void QuanLyMonAn::manHinhKetQuaTimKiem(bool laQuanLy)
 {
     string tuKhoa = "";
+    string tuKhoaTruoc = "";
 
     while (true)
     {
@@ -640,7 +653,16 @@ void QuanLyMonAn::manHinhKetQuaTimKiem(bool laQuanLy)
         {
             xoaManHinh();
             inTieuDe("🔍 TÌM KIẾM MÓN");
-            tuKhoa = catKhoangTrang(nhapDong("  Nhập tên cần tìm (Enter để quay lại): "));
+            try
+            {
+                tuKhoa = catKhoangTrang(nhapDong("  Nhập tên cần tìm (Enter để quay lại): "));
+            }
+            catch (const LoiHuyNhap &)
+            {
+                if (tuKhoaTruoc.empty())
+                    return;
+                tuKhoa = tuKhoaTruoc;
+            }
             if (tuKhoa.empty())
                 return;
         }
@@ -697,6 +719,7 @@ void QuanLyMonAn::manHinhKetQuaTimKiem(bool laQuanLy)
                 xoaMotMon(viTri);
             break;
         case HD_TIM_KIEM:
+            tuKhoaTruoc = tuKhoa;
             tuKhoa = "";
             break;
         default:
@@ -810,6 +833,9 @@ void QuanLyMonAn::hienThiMenu(const NguoiDung &nguoiDung)
             {
                 thongKeMon();
             }
+        }
+        catch (const LoiHuyNhap &)
+        {
         }
         catch (const LoiNghiepVu &e)
         {

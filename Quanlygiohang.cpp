@@ -121,8 +121,14 @@ void QuanLyGioHang::xemGioHang(const KhachHang &khachHang, QuanLyDonHang &qlDonH
 
         if (chon == 1)
         {
-            suaSoLuongMon(gio);
-            kho.ghiFile();
+            try
+            {
+                suaSoLuongMon(gio);
+                kho.ghiFile();
+            }
+            catch (const LoiHuyNhap &)
+            {
+            }
         }
         else if (tienHanhDatHang(khachHang, viTri, qlDonHang))
         {
@@ -164,25 +170,33 @@ bool QuanLyGioHang::tienHanhDatHang(const KhachHang &khachHang, int viTriGio, Qu
 
         if (chon == 0)
         {
-            xoaManHinh();
-            inTieuDe("✏️ SỬA THÔNG TIN GIAO HÀNG (Enter để giữ nguyên)");
-            string tam = nhapChuoi("  Người nhận mới: ", true);
-            if (!tam.empty()) thongTin.tenNguoiNhan = tam;
-
-            while (true)
+            try
             {
-                tam = nhapChuoi("  SĐT mới: ", true);
-                if (tam.empty() || laSoDienThoaiHopLe(tam))
-                    break;
-                cout << "  ⚠ Số điện thoại phải gồm đúng 10 chữ số!\n";
+                ThongTinGiaoHang moi = thongTin;
+                xoaManHinh();
+                inTieuDe("✏️ SỬA THÔNG TIN GIAO HÀNG (Enter để giữ nguyên)");
+                string tam = nhapChuoi("  Người nhận mới: ", true);
+                if (!tam.empty()) moi.tenNguoiNhan = tam;
+
+                while (true)
+                {
+                    tam = nhapChuoi("  SĐT mới: ", true);
+                    if (tam.empty() || laSoDienThoaiHopLe(tam))
+                        break;
+                    cout << "  ⚠ Số điện thoại phải gồm đúng 10 chữ số!\n";
+                }
+                if (!tam.empty()) moi.soDienThoai = tam;
+
+                tam = nhapChuoi("  Địa chỉ mới: ", true, "|");
+                if (!tam.empty()) moi.diaChi = tam;
+
+                tam = nhapChuoi("  Ghi chú cho quán (VD: ít cay, giao giờ nghỉ trưa): ", true, "|");
+                if (!tam.empty()) moi.ghiChu = tam;
+                thongTin = moi;
             }
-            if (!tam.empty()) thongTin.soDienThoai = tam;
-
-            tam = nhapChuoi("  Địa chỉ mới: ", true, "|");
-            if (!tam.empty()) thongTin.diaChi = tam;
-
-            tam = nhapChuoi("  Ghi chú cho quán (VD: ít cay, giao giờ nghỉ trưa): ", true, "|");
-            if (!tam.empty()) thongTin.ghiChu = tam;
+            catch (const LoiHuyNhap &)
+            {
+            }
             continue;
         }
 

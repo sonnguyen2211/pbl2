@@ -224,105 +224,111 @@ void QuanLyNhanVien::suaMotNhanVien(int viTri)
         string thongTin = "\n  ✏️ SỬA NHÂN VIÊN\n\n" + nv.moTa() + "\n";
         int chon = chonMenuMuiTen("Chọn thông tin cần sửa:", dsSua, 0, false, thongTin);
 
-        switch (chon)
+        try
         {
-        case 0: // họ tên
-            xoaManHinh();
-            cout << "\n  Họ tên hiện tại: " << nv.layHoTen() << "\n";
-            nv.doiHoTen(nhapChuoi("  Họ tên mới: "));
-            daThayDoi = true;
-            cout << "\n  ✅ Đã cập nhật họ tên!\n";
-            dungManHinh();
-            break;
-        case 1: // số điện thoại
-        {
-            xoaManHinh();
-            cout << "\n  SĐT hiện tại: " << nv.laySoDienThoai() << "\n";
-            string sdt;
-            while (true)
+            switch (chon)
             {
-                sdt = nhapChuoi("  SĐT mới (10 số): ");
-                if (laSoDienThoaiHopLe(sdt))
-                    break;
-                cout << "  ⚠ Số điện thoại phải gồm đúng 10 chữ số!\n";
-            }
-            nv.datSoDienThoai(sdt);
-            daThayDoi = true;
-            cout << "\n  ✅ Đã cập nhật số điện thoại!\n";
-            dungManHinh();
-            break;
-        }
-        case 2: // địa chỉ
-            xoaManHinh();
-            cout << "\n  Địa chỉ hiện tại: " << nv.layDiaChi() << "\n";
-            nv.datDiaChi(nhapChuoi("  Địa chỉ mới: ", false, "|"));
-            daThayDoi = true;
-            cout << "\n  ✅ Đã cập nhật địa chỉ!\n";
-            dungManHinh();
-            break;
-        case 3: // vai trò
-        {
-            if (laChinhMinh(viTri))
+            case 0: // họ tên
+                xoaManHinh();
+                cout << "\n  Họ tên hiện tại: " << nv.layHoTen() << "\n";
+                nv.doiHoTen(nhapChuoi("  Họ tên mới: "));
+                daThayDoi = true;
+                cout << "\n  ✅ Đã cập nhật họ tên!\n";
+                dungManHinh();
+                break;
+            case 1: // số điện thoại
             {
-                hienThiLoi("Không thể tự đổi vai trò của chính mình!");
+                xoaManHinh();
+                cout << "\n  SĐT hiện tại: " << nv.laySoDienThoai() << "\n";
+                string sdt;
+                while (true)
+                {
+                    sdt = nhapChuoi("  SĐT mới (10 số): ");
+                    if (laSoDienThoaiHopLe(sdt))
+                        break;
+                    cout << "  ⚠ Số điện thoại phải gồm đúng 10 chữ số!\n";
+                }
+                nv.datSoDienThoai(sdt);
+                daThayDoi = true;
+                cout << "\n  ✅ Đã cập nhật số điện thoại!\n";
+                dungManHinh();
                 break;
             }
-            vector<string> dsVaiTro;
-            dsVaiTro.push_back("1. Quản lý");
-            dsVaiTro.push_back("2. Phục vụ (kiêm thu ngân)");
-            int vt = chonMenuMuiTen("💼 CHỌN VAI TRÒ MỚI", dsVaiTro, (int)nv.layVaiTro() - 1);
-            nv.doiVaiTro((VaiTro)(vt + 1));
-            daThayDoi = true;
-            xoaManHinh();
-            cout << "\n  ✅ Đã đổi vai trò thành: " << nv.layTenVaiTro() << "\n";
-            dungManHinh();
-            break;
-        }
-        case 4: // mật khẩu
-            xoaManHinh();
-            if (nv.layTenDangNhap().empty())
-            {
-                cout << "\n  ⚠ Nhân viên này chưa có tài khoản. Hãy bật quyền đăng nhập trước.\n";
-            }
-            else
-            {
-                nv.doiMatKhau(nhapChuoi("\n  Nhập mật khẩu mới: "));
+            case 2: // địa chỉ
+                xoaManHinh();
+                cout << "\n  Địa chỉ hiện tại: " << nv.layDiaChi() << "\n";
+                nv.datDiaChi(nhapChuoi("  Địa chỉ mới: ", false, "|"));
                 daThayDoi = true;
-                cout << "\n  ✅ Đã đổi mật khẩu!\n";
-            }
-            dungManHinh();
-            break;
-        case 5: // bật/tắt quyền đăng nhập
-            xoaManHinh();
-            if (nv.laDuocPhepDangNhap())
+                cout << "\n  ✅ Đã cập nhật địa chỉ!\n";
+                dungManHinh();
+                break;
+            case 3: // vai trò
             {
                 if (laChinhMinh(viTri))
                 {
-                    hienThiLoi("Không thể tự tắt quyền đăng nhập của chính mình!");
+                    hienThiLoi("Không thể tự đổi vai trò của chính mình!");
                     break;
                 }
-                nv.datChoPhepDangNhap(false);
+                vector<string> dsVaiTro;
+                dsVaiTro.push_back("1. Quản lý");
+                dsVaiTro.push_back("2. Phục vụ (kiêm thu ngân)");
+                int vt = chonMenuMuiTen("💼 CHỌN VAI TRÒ MỚI", dsVaiTro, (int)nv.layVaiTro() - 1);
+                nv.doiVaiTro((VaiTro)(vt + 1));
                 daThayDoi = true;
-                cout << "\n  ✅ Đã tắt quyền đăng nhập.\n";
+                xoaManHinh();
+                cout << "\n  ✅ Đã đổi vai trò thành: " << nv.layTenVaiTro() << "\n";
+                dungManHinh();
+                break;
             }
-            else
-            {
-                if (nv.layTenDangNhap().empty()) // chưa từng có tài khoản -> tạo mới
+            case 4: // mật khẩu
+                xoaManHinh();
+                if (nv.layTenDangNhap().empty())
                 {
-                    inTieuDe("🔐 THIẾT LẬP TÀI KHOẢN ĐĂNG NHẬP");
-                    string tdn = nhapTenDangNhapMoi(nv.layMaNhanVien());
-                    string mk = nhapChuoi("  Mật khẩu: ");
-                    nv.datTaiKhoan(tdn, mk);
+                    cout << "\n  ⚠ Nhân viên này chưa có tài khoản. Hãy bật quyền đăng nhập trước.\n";
                 }
-                nv.datChoPhepDangNhap(true);
-                daThayDoi = true;
-                cout << "\n  ✅ Đã bật quyền đăng nhập.\n";
+                else
+                {
+                    nv.doiMatKhau(nhapChuoi("\n  Nhập mật khẩu mới: "));
+                    daThayDoi = true;
+                    cout << "\n  ✅ Đã đổi mật khẩu!\n";
+                }
+                dungManHinh();
+                break;
+            case 5: // bật/tắt quyền đăng nhập
+                xoaManHinh();
+                if (nv.laDuocPhepDangNhap())
+                {
+                    if (laChinhMinh(viTri))
+                    {
+                        hienThiLoi("Không thể tự tắt quyền đăng nhập của chính mình!");
+                        break;
+                    }
+                    nv.datChoPhepDangNhap(false);
+                    daThayDoi = true;
+                    cout << "\n  ✅ Đã tắt quyền đăng nhập.\n";
+                }
+                else
+                {
+                    if (nv.layTenDangNhap().empty()) // chưa từng có tài khoản -> tạo mới
+                    {
+                        inTieuDe("🔐 THIẾT LẬP TÀI KHOẢN ĐĂNG NHẬP");
+                        string tdn = nhapTenDangNhapMoi(nv.layMaNhanVien());
+                        string mk = nhapChuoi("  Mật khẩu: ");
+                        nv.datTaiKhoan(tdn, mk);
+                    }
+                    nv.datChoPhepDangNhap(true);
+                    daThayDoi = true;
+                    cout << "\n  ✅ Đã bật quyền đăng nhập.\n";
+                }
+                dungManHinh();
+                break;
+            default: // 0: hoàn tất
+                tiepTuc = false;
+                break;
             }
-            dungManHinh();
-            break;
-        default: // 0: hoàn tất
-            tiepTuc = false;
-            break;
+        }
+        catch (const LoiHuyNhap &)
+        {
         }
     }
 
@@ -447,22 +453,24 @@ void QuanLyNhanVien::quanLyTaiKhoanMotNhanVien(int viTri)
         string thongTin = "\n  🔐 TÀI KHOẢN NHÂN VIÊN\n\n" + nv.moTa() + "\n";
         int chon = chonMenuMuiTen("", dsMenu, 0, false, thongTin);
 
-        switch (chon)
+        try
         {
-        case 0:
-            xoaManHinh();
-            if (!nv.laDuocPhepDangNhap())
+            switch (chon)
             {
-                cout << "\n  ⚠ Nhân viên chưa có quyền đăng nhập.\n";
-            }
-            else
-            {
-                nv.doiMatKhau(nhapChuoi("\n  Nhập mật khẩu mới: "));
-                kho.ghiFile();
-                cout << "\n  ✅ Đã đổi mật khẩu!\n";
-            }
-            dungManHinh();
-            break;
+            case 0:
+                xoaManHinh();
+                if (!nv.laDuocPhepDangNhap())
+                {
+                    cout << "\n  ⚠ Nhân viên chưa có quyền đăng nhập.\n";
+                }
+                else
+                {
+                    nv.doiMatKhau(nhapChuoi("\n  Nhập mật khẩu mới: "));
+                    kho.ghiFile();
+                    cout << "\n  ✅ Đã đổi mật khẩu!\n";
+                }
+                dungManHinh();
+                break;
         case 1: // khóa
         case 3: // tắt quyền đăng nhập
             if (laChinhMinh(viTri))
@@ -489,6 +497,10 @@ void QuanLyNhanVien::quanLyTaiKhoanMotNhanVien(int viTri)
         default:
             tiepTuc = false;
             break;
+        }
+        }
+        catch (const LoiHuyNhap &)
+        {
         }
     }
 }
@@ -528,6 +540,9 @@ void QuanLyNhanVien::hienThiMenu(const NguoiDung &nguoiDung)
             case 3: xemDanhSach(); break;
             case 4: quanLyTaiKhoan(); break;
             }
+        }
+        catch (const LoiHuyNhap &)
+        {
         }
         catch (const LoiNghiepVu &e) // LoiFile, LoiDuLieu
         {

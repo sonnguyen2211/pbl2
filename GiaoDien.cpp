@@ -4136,21 +4136,31 @@ string nhapDong(const string &loiNhac)
 
     const float hThanh = coCanhBaoNhap ? 150.0f : 128.0f;
     const float yThanh = CAO - hThanh - 20.0f;
-    float oX = 52.0f, oY = yThanh + (coCanhBaoNhap ? 78.0f : 56.0f), oW = RONG - 104.0f - 196.0f, oH = 48.0f;
+    const float wOk = 166.0f, wHuy = 122.0f, gapNut = 12.0f;
+    float oX = 52.0f, oY = yThanh + (coCanhBaoNhap ? 78.0f : 56.0f);
+    float oW = RONG - 104.0f - (wOk + wHuy + gapNut + 14.0f), oH = 48.0f;
 
     Nut nutOk;
     chuanBiNut(nutOk, "Xác nhận");
     nutOk.loai = NUT_DONG_Y;
     nutOk.icon = IC_XAC_NHAN;
-    nutOk.x = oX + oW + 16.0f; nutOk.y = oY; nutOk.w = 180.0f; nutOk.h = oH;
+    nutOk.x = oX + oW + 14.0f; nutOk.y = oY; nutOk.w = wOk; nutOk.h = oH;
+
+    Nut nutHuy;
+    chuanBiNut(nutHuy, "Hủy");
+    nutHuy.loai = NUT_NGUY_HIEM;
+    nutHuy.icon = IC_QUAY_LAI;
+    nutHuy.x = nutOk.x + wOk + gapNut; nutHuy.y = oY; nutHuy.w = wHuy; nutHuy.h = oH;
 
     sf::String nhacHien = chuHienThi(catKhoangTrang(loiNhac), g->fontNut, true);
-    bool dangNhan = false, daGui = false;
+    bool dangNhan = false, dangNhanHuy = false, daGui = false, daHuy = false;
     float tGui = 0, tGo = 0;
 
     while (true)
     {
-        bool hoverOk = !daGui && nutOk.chua(g->chuotX, g->chuotY);
+        bool dangKetThuc = daGui || daHuy;
+        bool hoverOk = !dangKetThuc && nutOk.chua(g->chuotX, g->chuotY);
+        bool hoverHuy = !dangKetThuc && nutHuy.chua(g->chuotX, g->chuotY);
         bool hoverO = g->chuotX >= oX && g->chuotX <= oX + oW && g->chuotY >= oY && g->chuotY <= oY + oH;
         float xXoa = oX + oW - (laMatKhau ? 56.0f : 24.0f);
         bool hoverMat = laMatKhau && g->chuotX >= oX + oW - 40 && g->chuotX <= oX + oW && hoverO;
@@ -4189,11 +4199,12 @@ string nhapDong(const string &loiNhac)
         {
             const SuKien &sk = dsSuKien[idx];
             xuLySuKienChung(sk);
-            if (daGui) continue;
+            if (daGui || daHuy) continue;
             if (xuLySuKienThanhCuon(sk)) continue;
             if (sk.loai == SK_CHUOT_XUONG && sk.chuotTrai)
             {
                 if (nutOk.chua(sk.x, sk.y)) dangNhan = true;
+                else if (nutHuy.chua(sk.x, sk.y)) dangNhanHuy = true;
                 else if (hoverMat) hienMatKhau = !hienMatKhau;
                 else if (hoverXoa) { nhap.clear(); tGo = 0; banHat(sk.x, sk.y, MAU_DANGER, 10, 160); }
                 else if (!laMatKhau && hoverTelex)
@@ -4209,7 +4220,13 @@ string nhapDong(const string &loiNhac)
                     daGui = true; nutOk.loe = 1.0f;
                     banHat(sk.x, sk.y, MAU_SUCCESS, 22, 280);
                 }
+                else if (dangNhanHuy && nutHuy.chua(sk.x, sk.y))
+                {
+                    daHuy = true; nutHuy.loe = 1.0f;
+                    banHat(sk.x, sk.y, MAU_DANGER, 18, 240);
+                }
                 dangNhan = false;
+                dangNhanHuy = false;
             }
             else if (sk.loai == SK_CUON)
                 cuonNoiDung(sk.cuon, true);
@@ -4226,7 +4243,15 @@ string nhapDong(const string &loiNhac)
                     else xoaKyTuCuoiUTF8(nhap);
                     tGo = 0;
                 }
-                else if (sk.phim == sf::Keyboard::Key::Escape) nhap.clear();
+                else if (sk.phim == sf::Keyboard::Key::Escape)
+                {
+                    if (!nhap.empty()) { nhap.clear(); tGo = 0; }
+                    else
+                    {
+                        daHuy = true; nutHuy.loe = 1.0f;
+                        banHat(nutHuy.x + nutHuy.w / 2, nutHuy.y + nutHuy.h / 2, MAU_DANGER, 18, 240);
+                    }
+                }
                 else if (sk.phim == sf::Keyboard::Key::Up) cuonNoiDung(72.0f);
                 else if (sk.phim == sf::Keyboard::Key::Down) cuonNoiDung(-72.0f);
                 else if (sk.phim == sf::Keyboard::Key::PageUp) cuonNoiDung(240.0f);
@@ -4257,7 +4282,16 @@ string nhapDong(const string &loiNhac)
 
         capNhatThoiGian();
         tGo += g->dt;
-        if (daGui)
+        if (daHuy)
+        {
+            tGui += g->dt;
+            if (tGui > 0.12f)
+            {
+                datConTro(0);
+                throw LoiHuyNhap();
+            }
+        }
+        else if (daGui)
         {
             tGui += g->dt;
             if (tGui > 0.14f)
@@ -4267,8 +4301,9 @@ string nhapDong(const string &loiNhac)
                 return nhap;
             }
         }
-        datConTro(hoverOk || hoverMat || hoverXoa || hoverTelex ? 1 : (hoverO ? 2 : 0));
+        datConTro(hoverOk || hoverHuy || hoverMat || hoverXoa || hoverTelex ? 1 : (hoverO ? 2 : 0));
         capNhatNut(nutOk, hoverOk, dangNhan && hoverOk);
+        capNhatNut(nutHuy, hoverHuy, dangNhanHuy && hoverHuy);
 
         g->cuaSo->clear();
         veNen();
@@ -4336,7 +4371,7 @@ string nhapDong(const string &loiNhac)
                 s.erase(0);
             cuoiChu = chuX + veChu(g->fontNut, s, 18, chuX, oY + oH / 2 - 12, MAU_TEXT);
             if (nhap.empty())
-                veChu(g->fontNut, sfU8("Nhập tại đây rồi nhấn Enter hoặc bấm Xác nhận..."), 15,
+                veChu(g->fontNut, sfU8("Nhập tại đây rồi nhấn Enter (bấm Hủy hoặc Esc để quay lại)..."), 15,
                       chuX + 2, oY + oH / 2 - 10, doTrong(MAU_MUTED, 0.65f));
         }
         if (tGo < 0.5f || fmod(g->t, 1.0f) < 0.55f)
@@ -4359,10 +4394,12 @@ string nhapDong(const string &loiNhac)
             if (!hienMatKhau) veChuNhat(ex, ey, 24, 2.2f, me, -40);
         }
 
-        nutOk.x = oX + oW + 16.0f + rung;
+        nutOk.x = oX + oW + 14.0f + rung;
+        nutHuy.x = nutOk.x + wOk + gapNut;
         veNut(nutOk, false, 1.0f, 0.0f);
+        veNut(nutHuy, false, 1.0f, 0.0f);
         ketThucKhung();
-        if (!daGui)
+        if (!daGui && !daHuy)
             nghiNeuNhanRoi();
     }
 }

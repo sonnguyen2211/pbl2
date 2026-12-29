@@ -121,6 +121,9 @@ bool QuanLyDangNhap::hienThiManHinhDangNhap(NguoiDung &nguoiDung) const
                 QuanLyKhachHang qlKhachHang;
                 qlKhachHang.dangKy();
             }
+            catch (const LoiHuyNhap &)
+            {
+            }
             catch (const LoiNghiepVu &e)
             {
                 hienThiLoi(e.what());
@@ -128,11 +131,19 @@ bool QuanLyDangNhap::hienThiManHinhDangNhap(NguoiDung &nguoiDung) const
             continue;
         }
 
-        xoaManHinh();
-        cout << "\n" << khungTieuDe("ĐĂNG NHẬP");
-        cout << "\n";
-        string tenDangNhap = catKhoangTrang(nhapDong("  Tên đăng nhập: "));
-        string matKhau = nhapDong("  Mật khẩu: ");
+        string tenDangNhap, matKhau;
+        try
+        {
+            xoaManHinh();
+            cout << "\n" << khungTieuDe("ĐĂNG NHẬP");
+            cout << "\n";
+            tenDangNhap = catKhoangTrang(nhapDong("  Tên đăng nhập: "));
+            matKhau = nhapDong("  Mật khẩu: ");
+        }
+        catch (const LoiHuyNhap &)
+        {
+            continue;
+        }
 
         cout << "\n  Đang xác thực...\n";
 

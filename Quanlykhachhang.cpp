@@ -147,27 +147,28 @@ void QuanLyKhachHang::dangKy()
 // Cập nhật họ tên, SĐT, địa chỉ (Enter = giữ nguyên). Dùng cho cả khách tự sửa và quản lý sửa.
 void QuanLyKhachHang::capNhatThongTin(int viTri)
 {
-    KhachHang &kh = kho.layTai(viTri);
-
     xoaManHinh();
     inTieuDe("✏️ CẬP NHẬT THÔNG TIN (Enter để giữ nguyên)");
-    string tam = nhapChuoi("  Họ tên mới: ", true);
-    if (!tam.empty())
-        kh.doiHoTen(tam);
+    string hoTenMoi = nhapChuoi("  Họ tên mới: ", true);
 
+    string sdtMoi;
     while (true)
     {
-        tam = nhapChuoi("  SĐT mới: ", true);
-        if (tam.empty() || laSoDienThoaiHopLe(tam))
+        sdtMoi = nhapChuoi("  SĐT mới: ", true);
+        if (sdtMoi.empty() || laSoDienThoaiHopLe(sdtMoi))
             break;
         cout << "  ⚠ Số điện thoại phải gồm đúng 10 chữ số!\n";
     }
-    if (!tam.empty())
-        kh.datSoDienThoai(tam);
 
-    tam = nhapChuoi("  Địa chỉ mới: ", true, "|");
-    if (!tam.empty())
-        kh.datDiaChi(tam);
+    string diaChiMoi = nhapChuoi("  Địa chỉ mới: ", true, "|");
+
+    KhachHang &kh = kho.layTai(viTri);
+    if (!hoTenMoi.empty())
+        kh.doiHoTen(hoTenMoi);
+    if (!sdtMoi.empty())
+        kh.datSoDienThoai(sdtMoi);
+    if (!diaChiMoi.empty())
+        kh.datDiaChi(diaChiMoi);
 
     kho.ghiFile();
     cout << "\n  ✅ Đã cập nhật thông tin!\n";
@@ -192,31 +193,37 @@ void QuanLyKhachHang::hienThiThongTinTaiKhoan(const KhachHang &khachHangHienTai)
         if (chon == 2)
             return;
 
-        if (chon == 0)
+        try
         {
-            capNhatThongTin(viTri);
-            continue;
-        }
+            if (chon == 0)
+            {
+                capNhatThongTin(viTri);
+                continue;
+            }
 
-        xoaManHinh();
-        inTieuDe("🔑 ĐỔI MẬT KHẨU");
-        string mkHienTai = nhapDong("  Mật khẩu hiện tại: ");
-        if (mkHienTai != kho.tatCa()[viTri].layMatKhau())
-        {
-            hienThiLoi("Mật khẩu hiện tại không đúng!");
-            continue;
-        }
-        string mkMoi = nhapMatKhauMoi();
-        if (nhapDong("  Nhập lại mật khẩu mới: ") != mkMoi)
-        {
-            hienThiLoi("Mật khẩu nhập lại không khớp!");
-            continue;
-        }
+            xoaManHinh();
+            inTieuDe("🔑 ĐỔI MẬT KHẨU");
+            string mkHienTai = nhapDong("  Mật khẩu hiện tại: ");
+            if (mkHienTai != kho.tatCa()[viTri].layMatKhau())
+            {
+                hienThiLoi("Mật khẩu hiện tại không đúng!");
+                continue;
+            }
+            string mkMoi = nhapMatKhauMoi();
+            if (nhapDong("  Nhập lại mật khẩu mới: ") != mkMoi)
+            {
+                hienThiLoi("Mật khẩu nhập lại không khớp!");
+                continue;
+            }
 
-        kho.layTai(viTri).doiMatKhau(mkMoi);
-        kho.ghiFile();
-        cout << "\n  ✅ Đổi mật khẩu thành công!\n";
-        dungManHinh();
+            kho.layTai(viTri).doiMatKhau(mkMoi);
+            kho.ghiFile();
+            cout << "\n  ✅ Đổi mật khẩu thành công!\n";
+            dungManHinh();
+        }
+        catch (const LoiHuyNhap &)
+        {
+        }
     }
 }
 
@@ -253,7 +260,13 @@ void QuanLyKhachHang::manHinhChiTiet(int viTri)
 
         if (chon == 0)
         {
-            capNhatThongTin(viTri);
+            try
+            {
+                capNhatThongTin(viTri);
+            }
+            catch (const LoiHuyNhap &)
+            {
+            }
         }
         else
         {
@@ -361,6 +374,9 @@ void QuanLyKhachHang::hienThiMenuQuanLy()
             {
                 thongKe();
             }
+        }
+        catch (const LoiHuyNhap &)
+        {
         }
         catch (const LoiNghiepVu &e)
         {

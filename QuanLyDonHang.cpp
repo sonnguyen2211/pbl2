@@ -164,7 +164,13 @@ void QuanLyDonHang::suaDon(DonHang &don)
         int toiDa = qlMonAn.layTonKho(maMon) + soLuongTrongDs(truoc, maMon);
         xoaManHinh();
         cout << "\n  Món: " << don.layChiTiet()[vt].tenMon << "\n";
-        don.suaSoLuong(maMon, nhapSo<int>("  Số lượng mới (0 để xóa món, tối đa " + to_string(toiDa) + "): ", 0, toiDa));
+        try
+        {
+            don.suaSoLuong(maMon, nhapSo<int>("  Số lượng mới (0 để xóa món, tối đa " + to_string(toiDa) + "): ", 0, toiDa));
+        }
+        catch (const LoiHuyNhap &)
+        {
+        }
     }
 
     // Lưu: cập nhật kho theo phần chênh lệch rồi mới lưu đơn; lỗi ở bước nào thì trả lại bước trước
@@ -240,14 +246,20 @@ void QuanLyDonHang::manHinhChiTiet(int viTri, const NguoiDung &nguoiDung)
         if (chon == -1)
             return;
 
-        switch (hanhDong[chon])
+        try
         {
-        case DON_XAC_NHAN: xacNhanDon(don); break;
-        case DON_TU_CHOI: tuChoiDon(don); break;
-        case DON_THANH_TOAN: thanhToanDon(don); break;
-        case DON_SUA: suaDon(don); break;
-        case DON_HUY: huyDon(don); break;
-        default: return;
+            switch (hanhDong[chon])
+            {
+            case DON_XAC_NHAN: xacNhanDon(don); break;
+            case DON_TU_CHOI: tuChoiDon(don); break;
+            case DON_THANH_TOAN: thanhToanDon(don); break;
+            case DON_SUA: suaDon(don); break;
+            case DON_HUY: huyDon(don); break;
+            default: return;
+            }
+        }
+        catch (const LoiHuyNhap &)
+        {
         }
     }
 }
@@ -486,6 +498,9 @@ void QuanLyDonHang::hienThiMenu(const NguoiDung &nguoiDung)
                 if (vtLoc != (int)boLoc.size() - 1)
                     manHinhDanhSach(vtLoc, nguoiDung); // 0 = tất cả, 1..5 trùng với giá trị enum TrangThaiDon
             }
+        }
+        catch (const LoiHuyNhap &)
+        {
         }
         catch (const LoiNghiepVu &e)
         {

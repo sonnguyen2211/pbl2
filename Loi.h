@@ -11,6 +11,7 @@ using namespace std;
 //   runtime_error (của C++)
 //     └── LoiHeThong          : lỗi chung của chương trình
 //           ├── LoiNhap       : luồng nhập đã đóng -> không cứu được, thoát chương trình
+//           ├── LoiHuyNhap    : người dùng bấm nút Hủy khi nhập liệu -> quay lại màn hình trước
 //           └── LoiNghiepVu   : lỗi có thể xử lý, báo người dùng rồi chạy tiếp
 //                 ├── LoiFile
 //                 ├── LoiDuLieu
@@ -26,6 +27,13 @@ class LoiNhap : public LoiHeThong
 {
 public:
     explicit LoiNhap(const string &noiDung) : LoiHeThong(noiDung) {}
+};
+
+// Người dùng chủ động bấm nút Hủy trên khung nhập liệu để quay lại màn hình trước
+class LoiHuyNhap : public LoiHeThong
+{
+public:
+    LoiHuyNhap() : LoiHeThong("Đã hủy nhập liệu") {}
 };
 
 class LoiNghiepVu : public LoiHeThong
