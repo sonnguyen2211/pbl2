@@ -51,7 +51,6 @@ class QuanLyKhachHang
 private:
     KhoDuLieu<KhachHang> kho;
 
-    string nhapMatKhauMoi() const;
     void capNhatThongTin(int viTri);
     void manHinhChiTiet(int viTri);
     void manHinhDanhSach(const vector<int> &dsViTri, const string &tieuDe);

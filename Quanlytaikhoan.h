@@ -64,4 +64,11 @@ public:
     bool hienThiManHinhDangNhap(NguoiDung &nguoiDung) const;
 };
 
+// Nhập mật khẩu mới (>= 6 ký tự, không chứa '|') kèm bước nhập lại xác nhận khớp nhau.
+// Dùng chung cho tạo tài khoản khách hàng, tạo tài khoản nhân viên và bước đặt mật khẩu mới khi đổi.
+string nhapVaXacNhanMatKhauMoi(bool laDoiMatKhau = false);
+
+// Đổi mật khẩu theo đúng 3 bước: nhập mật khẩu cũ -> nhập mật khẩu mới -> nhập lại mật khẩu mới để xác nhận.
+string nhapDoiMatKhau(const string &matKhauHienTai);
+
 #endif

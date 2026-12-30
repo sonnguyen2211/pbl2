@@ -162,3 +162,51 @@ bool QuanLyDangNhap::hienThiManHinhDangNhap(NguoiDung &nguoiDung) const
         dungManHinh("  Nhấn ENTER để thử lại...");
     }
 }
+
+// ============================================================
+// NHẬP & XÁC NHẬN MẬT KHẨU DÙNG CHUNG (KHÁCH HÀNG & NHÂN VIÊN)
+// ============================================================
+string nhapVaXacNhanMatKhauMoi(bool laDoiMatKhau)
+{
+    string nhacChinh = laDoiMatKhau ? "  Mật khẩu mới (ít nhất 6 ký tự): "
+                                    : "  Mật khẩu (ít nhất 6 ký tự): ";
+    string nhacLap = laDoiMatKhau ? "  Nhập lại mật khẩu mới: "
+                                  : "  Nhập lại mật khẩu: ";
+
+    while (true)
+    {
+        string mk;
+        while (true)
+        {
+            mk = nhapDong(nhacChinh);
+            if (mk.find('|') != string::npos)
+            {
+                cout << "  ⚠ Mật khẩu không được chứa ký tự |!\n";
+                continue;
+            }
+            if (mk.size() < 6)
+            {
+                cout << "  ❌ Mật khẩu phải có ít nhất 6 ký tự!\n";
+                continue;
+            }
+            break;
+        }
+
+        string xacNhan = nhapDong(nhacLap);
+        if (xacNhan == mk)
+            return mk;
+        cout << "  ❌ Mật khẩu nhập lại không khớp, vui lòng đặt lại!\n";
+    }
+}
+
+string nhapDoiMatKhau(const string &matKhauHienTai)
+{
+    while (true)
+    {
+        string mkCu = nhapDong("  Mật khẩu cũ: ");
+        if (mkCu == matKhauHienTai)
+            break;
+        cout << "  ❌ Mật khẩu cũ không đúng, vui lòng nhập lại!\n";
+    }
+    return nhapVaXacNhanMatKhauMoi(true);
+}

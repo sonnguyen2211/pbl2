@@ -183,7 +183,7 @@ void QuanLyNhanVien::themNhanVien()
         xoaManHinh();
         inTieuDe("🔐 THIẾT LẬP TÀI KHOẢN ĐĂNG NHẬP");
         tenDangNhap = nhapTenDangNhapMoi(ma);
-        matKhau = nhapChuoi("  Mật khẩu: ");
+        matKhau = nhapVaXacNhanMatKhauMoi(false);
     }
 
     NhanVien nvMoi(ma, tenDangNhap, matKhau, hoTen, sdt, vaiTro, choPhep);
@@ -288,8 +288,11 @@ void QuanLyNhanVien::suaMotNhanVien(int viTri)
                 }
                 else
                 {
-                    nv.doiMatKhau(nhapChuoi("\n  Nhập mật khẩu mới: "));
+                    inTieuDe("🔑 ĐỔI MẬT KHẨU NHÂN VIÊN");
+                    cout << "  Tài khoản: " << nv.layTenDangNhap() << "\n";
+                    nv.doiMatKhau(nhapDoiMatKhau(nv.layMatKhau()));
                     daThayDoi = true;
+                    xoaManHinh();
                     cout << "\n  ✅ Đã đổi mật khẩu!\n";
                 }
                 dungManHinh();
@@ -313,7 +316,7 @@ void QuanLyNhanVien::suaMotNhanVien(int viTri)
                     {
                         inTieuDe("🔐 THIẾT LẬP TÀI KHOẢN ĐĂNG NHẬP");
                         string tdn = nhapTenDangNhapMoi(nv.layMaNhanVien());
-                        string mk = nhapChuoi("  Mật khẩu: ");
+                        string mk = nhapVaXacNhanMatKhauMoi(false);
                         nv.datTaiKhoan(tdn, mk);
                     }
                     nv.datChoPhepDangNhap(true);
@@ -465,8 +468,11 @@ void QuanLyNhanVien::quanLyTaiKhoanMotNhanVien(int viTri)
                 }
                 else
                 {
-                    nv.doiMatKhau(nhapChuoi("\n  Nhập mật khẩu mới: "));
+                    inTieuDe("🔑 ĐỔI MẬT KHẨU NHÂN VIÊN");
+                    cout << "  Tài khoản: " << nv.layTenDangNhap() << "\n";
+                    nv.doiMatKhau(nhapDoiMatKhau(nv.layMatKhau()));
                     kho.ghiFile();
+                    xoaManHinh();
                     cout << "\n  ✅ Đã đổi mật khẩu!\n";
                 }
                 dungManHinh();

@@ -94,17 +94,6 @@ bool QuanLyKhachHang::layTheoTenDangNhap(const string &tenDangNhap, KhachHang &k
     return false;
 }
 
-string QuanLyKhachHang::nhapMatKhauMoi() const
-{
-    while (true)
-    {
-        string mk = nhapChuoi("  Mật khẩu (ít nhất 6 ký tự): ");
-        if (mk.size() >= 6)
-            return mk;
-        cout << "  ❌ Mật khẩu phải có ít nhất 6 ký tự!\n";
-    }
-}
-
 void QuanLyKhachHang::dangKy()
 {
     QuanLyDangNhap qlDangNhap;
@@ -121,7 +110,7 @@ void QuanLyKhachHang::dangKy()
         cout << "  ❌ Tên đăng nhập đã tồn tại!\n";
     }
 
-    string matKhau = nhapMatKhauMoi();
+    string matKhau = nhapVaXacNhanMatKhauMoi(false);
     string hoTen = nhapChuoi("  Họ và tên: ");
 
     string sdt;
@@ -203,21 +192,11 @@ void QuanLyKhachHang::hienThiThongTinTaiKhoan(const KhachHang &khachHangHienTai)
 
             xoaManHinh();
             inTieuDe("🔑 ĐỔI MẬT KHẨU");
-            string mkHienTai = nhapDong("  Mật khẩu hiện tại: ");
-            if (mkHienTai != kho.tatCa()[viTri].layMatKhau())
-            {
-                hienThiLoi("Mật khẩu hiện tại không đúng!");
-                continue;
-            }
-            string mkMoi = nhapMatKhauMoi();
-            if (nhapDong("  Nhập lại mật khẩu mới: ") != mkMoi)
-            {
-                hienThiLoi("Mật khẩu nhập lại không khớp!");
-                continue;
-            }
+            string mkMoi = nhapDoiMatKhau(kho.tatCa()[viTri].layMatKhau());
 
             kho.layTai(viTri).doiMatKhau(mkMoi);
             kho.ghiFile();
+            xoaManHinh();
             cout << "\n  ✅ Đổi mật khẩu thành công!\n";
             dungManHinh();
         }
